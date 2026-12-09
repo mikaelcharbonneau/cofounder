@@ -41,7 +41,10 @@ export interface BillingSummary {
   /** ISO time the current period ends (renewal, or the end date when canceling). */
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
-  /** Saved card used for auto-recharge, once one has been used at checkout. */
+  /**
+   * Saved payment method used for auto-recharge, once one has been used at
+   * checkout. A Link wallet has brand "link" and an empty last4.
+   */
   card: { brand: string; last4: string } | null;
   /** Why the last auto-recharge failed; cleared by the next successful payment. */
   autoTopUpError: string | null;

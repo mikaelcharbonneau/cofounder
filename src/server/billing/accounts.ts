@@ -154,10 +154,10 @@ export async function billingSummary(
     active: isActiveStatus(account?.status ?? "none"),
     currentPeriodEnd: account?.currentPeriodEnd ? account.currentPeriodEnd.toISOString() : null,
     cancelAtPeriodEnd: account?.cancelAtPeriodEnd ?? false,
-    card:
-      account?.paymentMethodId && account.cardLast4
-        ? { brand: account.cardBrand ?? "card", last4: account.cardLast4 }
-        : null,
+    // Checkout also offers Link, which saves a wallet without card digits.
+    card: account?.paymentMethodId
+      ? { brand: account.cardBrand ?? "card", last4: account.cardLast4 ?? "" }
+      : null,
     autoTopUpError: account?.autoTopUpError ?? null,
   };
 }

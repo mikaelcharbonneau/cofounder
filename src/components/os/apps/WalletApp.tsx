@@ -733,7 +733,7 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
                       : mode === "off"
                         ? "Billing isn't set up on this deployment, so nothing is charged."
                         : billing.card
-                          ? `Charges ${cardBrandLabel(billing.card.brand)} •••• ${billing.card.last4} when credit drops below the threshold, at most 5 times a day.`
+                          ? `Charges ${cardBrandLabel(billing.card.brand)}${billing.card.last4 ? ` •••• ${billing.card.last4}` : ""} when credit drops below the threshold, at most 5 times a day.`
                           : "Add credit once with a card to turn on auto-recharge."}
                 </p>
                 {billing?.autoTopUpError && (

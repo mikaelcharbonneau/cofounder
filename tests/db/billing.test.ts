@@ -422,6 +422,15 @@ describe("Stripe billing", () => {
     });
   });
 
+  test("a saved Link wallet (no card digits) still counts as the auto-recharge method", async () => {
+    const id = await subscribed();
+    await db.sql`
+      update billing_accounts set payment_method_id = 'pm_link', card_brand = 'link', card_last4 = null
+      where company_id = ${id}
+    `;
+    assert.deepEqual((await billingSummary(db.sql, id)).card, { brand: "link", last4: "" });
+  });
+
   test("credit ledger refs are unique: the same payment can't be credited twice", async () => {
     const id = await createCompany(db.sql, owner, input());
     const first = await addCredit(db.sql, { companyId: id, cents: 100, kind: "top_up", note: "x", stripeRef: "pi_dup" });

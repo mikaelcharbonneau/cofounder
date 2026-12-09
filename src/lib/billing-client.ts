@@ -63,6 +63,7 @@ export function cardBrandLabel(brand: string) {
     diners: "Diners Club",
     jcb: "JCB",
     unionpay: "UnionPay",
+    link: "Link",
   };
   return known[brand.toLowerCase()] ?? brand.charAt(0).toUpperCase() + brand.slice(1);
 }
