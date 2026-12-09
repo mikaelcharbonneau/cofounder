@@ -50,7 +50,7 @@ export interface ToolOutcome {
   openApp?: AppViewId;
 }
 
-interface ToolDef<S extends z.ZodType> {
+export interface ToolDef<S extends z.ZodType> {
   name: string;
   description: string;
   input: S;
@@ -93,7 +93,7 @@ function fail(message: string): ToolOutcome {
   return { result: { error: message }, isError: true };
 }
 
-async function getItem<T>(db: Db, companyId: string, key: CollectionKey, id: string): Promise<T | null> {
+export async function getItem<T>(db: Db, companyId: string, key: CollectionKey, id: string): Promise<T | null> {
   const { table, fromRow } = COLLECTIONS[key] as unknown as CollectionDef<T>;
   const [row] = await db`select * from ${db(table)} where company_id = ${companyId} and id = ${id}`;
   return row ? fromRow(row) : null;
@@ -142,7 +142,7 @@ const nullable = <T extends z.ZodType>(schema: T) => schema.nullable();
 // Reading
 // ---------------------------------------------------------------------------
 
-const LISTABLE = {
+export const LISTABLE = {
   tasks: "tasks",
   contacts: "contacts",
   mail: "mail",
