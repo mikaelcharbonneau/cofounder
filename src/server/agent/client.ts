@@ -9,9 +9,9 @@
  * 2. Workload Identity Federation: set `ANTHROPIC_FEDERATION_RULE_ID` and
  *    `ANTHROPIC_ORGANIZATION_ID` (plus `ANTHROPIC_SERVICE_ACCOUNT_ID`, and
  *    `ANTHROPIC_WORKSPACE_ID` when the rule covers several workspaces). The
- *    deployment proves who it is with the identity token Vercel gives every
- *    function, and Anthropic swaps it for a short-lived access token. No
- *    secret is stored anywhere. `ANTHROPIC_IDENTITY_TOKEN_FILE` or
+ *    deployment proves who it is with an identity token from Vercel (audience
+ *    https://api.anthropic.com), and Anthropic swaps it for a short-lived
+ *    access token. No secret is stored anywhere. `ANTHROPIC_IDENTITY_TOKEN_FILE` or
  *    `ANTHROPIC_IDENTITY_TOKEN` replace the Vercel token when set (for other
  *    hosts or local testing).
  *
@@ -30,6 +30,12 @@ export type AgentAuthMode = "api_key" | "federation" | "none";
 type Env = Record<string, string | undefined>;
 
 const DEFAULT_BASE_URL = "https://api.anthropic.com";
+/**
+ * Anthropic accepts identity tokens minted for this audience. Vercel's default
+ * token is for `https://vercel.com/<team>`, so the function asks Vercel for one
+ * with this audience (same team issuer, same subject and claims).
+ */
+export const FEDERATION_AUDIENCE = "https://api.anthropic.com";
 const CLIENT_OPTIONS = { maxRetries: 2, timeout: 120_000 } as const;
 
 export function agentAuthMode(env: Env = process.env): AgentAuthMode {
@@ -42,9 +48,10 @@ export function agentAuthMode(env: Env = process.env): AgentAuthMode {
 export function identityTokenSource(env: Env = process.env): IdentityTokenProvider {
   if (env.ANTHROPIC_IDENTITY_TOKEN_FILE) return identityTokenFromFile(env.ANTHROPIC_IDENTITY_TOKEN_FILE);
   if (env.ANTHROPIC_IDENTITY_TOKEN) return identityTokenFromValue(env.ANTHROPIC_IDENTITY_TOKEN);
-  // Vercel hands each function request a fresh token (x-vercel-oidc-token);
-  // read it at exchange time and never cache it ourselves.
-  return () => getVercelOidcToken();
+  // Vercel hands each function request a token (x-vercel-oidc-token); swap it
+  // for one addressed to Anthropic at exchange time. skipCache: each Claude
+  // token exchange presents a newly minted JWT, so a replay check never trips.
+  return () => getVercelOidcToken({ audience: FEDERATION_AUDIENCE, skipCache: true });
 }
 
 function federationKey(env: Env) {

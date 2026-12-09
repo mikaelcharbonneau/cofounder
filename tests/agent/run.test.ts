@@ -277,11 +277,17 @@ describe("runAgent tool loop", () => {
     }
     const search = body.tools.find((t: { name: string }) => t.name === "web_search");
     assert.equal(search.type, "web_search_20260318");
-    for (const t of body.tools.filter((x: { name: string }) => x.name !== "web_search")) {
-      assert.equal(t.strict, true, `${t.name} is strict`);
+    const custom = body.tools.filter((x: { name: string }) => x.name !== "web_search");
+    for (const t of custom) {
       assert.equal(t.input_schema.type, "object");
       assert.equal(t.input_schema.additionalProperties, false);
     }
+    // The API allows at most 16 union-typed parameters across strict tools.
+    const strictUnions = custom
+      .filter((t: { strict?: boolean }) => t.strict)
+      .reduce((n: number, t: { input_schema: unknown }) => n + (JSON.stringify(t.input_schema).match(/"anyOf"/g)?.length ?? 0), 0);
+    assert.ok(strictUnions <= 16, `strict tools send ${strictUnions} union params`);
+    assert.ok(custom.filter((t: { strict?: boolean }) => t.strict).length >= 10, "most tools are strict");
 
     // No history yet (the welcome turn is the assistant's), so one user message.
     assert.equal(body.messages.length, 1);
@@ -597,15 +603,27 @@ describe("runAgent with Workload Identity Federation", () => {
     }
   });
 
-  test("on Vercel the deployment's OIDC token is the identity token", async () => {
+  test("on Vercel the deployment's OIDC token, re-minted for Anthropic, is the identity token", async () => {
     const part = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
     const vercelJwt = `${part({ alg: "RS256" })}.${part({ exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
     useFederation({ VERCEL_OIDC_TOKEN: vercelJwt, ANTHROPIC_WORKSPACE_ID: "wrkspc_test" });
-    mock.setScript([reply([text("Hi from Vercel.")])]);
-    const { done } = await run("Hello");
-    assert.equal(done.error, undefined);
+    const realFetch = globalThis.fetch;
+    const vercelCalls: { token: string; aud: string }[] = [];
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url) !== "https://oidc.vercel.com/~token") return realFetch(url, init);
+      vercelCalls.push(JSON.parse(String(init!.body)));
+      return Response.json({ token: "vercel-jwt-for-anthropic", expiry: Math.floor(Date.now() / 1000) + 3600 });
+    }) as typeof fetch;
+    try {
+      mock.setScript([reply([text("Hi from Vercel.")])]);
+      const { done } = await run("Hello");
+      assert.equal(done.error, undefined);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    assert.deepEqual(vercelCalls, [{ token: vercelJwt, aud: "https://api.anthropic.com" }]);
     assert.equal(mock.tokenExchanges.length, 1);
-    assert.equal(mock.tokenExchanges[0].assertion, vercelJwt);
+    assert.equal(mock.tokenExchanges[0].assertion, "vercel-jwt-for-anthropic");
     assert.equal(mock.tokenExchanges[0].workspace_id, "wrkspc_test");
   });
 
