@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import type { AppViewId, ChatTurn, CompanyWorkspace } from "./types";
 import type { CreateCompanyInput, WorkspacePatch } from "./schemas";
+import type { BillingSummary, CheckoutRequest, CheckoutResponse } from "./billing";
+import type { PlanName } from "./plans";
 import { diffWorkspace } from "./sync";
 import { clockLabel, safeTimeZone } from "./time";
 import { getBrowserSupabase } from "./supabase/browser";
@@ -36,13 +38,41 @@ interface CofounderStoreContextValue {
   reload: () => Promise<void>;
   signOut: () => Promise<void>;
   selectCompany: (slugOrId: string) => CompanyWorkspace | undefined;
-  createCompany: (input: CreateCompanyInput) => Promise<CompanyWorkspace>;
+  /**
+   * Create a company. With Stripe billing the response carries `checkoutUrl`:
+   * the plan is paid there before the agent can start.
+   */
+  createCompany: (input: CreateCompanyInput) => Promise<CreatedCompany>;
   loadDemoCompany: () => Promise<CompanyWorkspace>;
   /** Edit a company locally and save the changed records in the background. */
   updateCompany: (companyId: string, updater: (prev: CompanyWorkspace) => CompanyWorkspace) => void;
   sendAgentPrompt: (companyId: string, prompt: string, onOpenApp?: (app: AppViewId) => void) => Promise<void>;
   resolveApproval: (companyId: string, approvalId: string, approved: boolean) => Promise<void>;
-  topUpCredits: (companyId: string, amountCents: number) => Promise<void>;
+  /** The company's plan, payment status and saved card. */
+  loadBilling: (companyId: string) => Promise<BillingSummary>;
+  /**
+   * Buy a plan or credit. With Stripe the browser is sent to Stripe Checkout
+   * (the promise then never settles in practice); simulated billing applies
+   * the change at once and returns the new summary.
+   */
+  startCheckout: (companyId: string, request: CheckoutRequest) => Promise<BillingSummary>;
+  /** Switch between Starter and Scale on an active plan. */
+  changePlan: (companyId: string, plan: PlanName) => Promise<BillingSummary>;
+  /** Open Stripe's billing portal (card, invoices, cancel). */
+  openBillingPortal: (companyId: string) => Promise<void>;
+  /** Confirm a finished Stripe Checkout so credit shows up without waiting for the webhook. */
+  syncCheckout: (
+    companyId: string,
+    sessionId: string
+  ) => Promise<{ company: CompanyWorkspace; billing: BillingSummary }>;
+}
+
+export interface CreatedCompany {
+  company: CompanyWorkspace;
+  /** Stripe Checkout page for the chosen plan, when billing is real. */
+  checkoutUrl?: string;
+  /** Why the Checkout page couldn't be opened (the company exists; Wallet offers the plan again). */
+  checkoutError?: string;
 }
 
 const CofounderStoreContext = createContext<CofounderStoreContextValue | null>(null);
@@ -229,14 +259,21 @@ export function CofounderProvider({ children }: { children: React.ReactNode }) {
   );
 
   const createCompany = useCallback(
-    async (input: CreateCompanyInput) => {
-      const { company } = await api<{ company: CompanyWorkspace }>("/api/companies", {
-        method: "POST",
-        body: JSON.stringify({ company: input }),
-      });
+    async (input: CreateCompanyInput): Promise<CreatedCompany> => {
+      const { company, checkoutUrl, checkoutError } = await api<{
+        company: CompanyWorkspace;
+        checkoutUrl?: string;
+        checkoutError?: string;
+      }>(
+        "/api/companies",
+        {
+          method: "POST",
+          body: JSON.stringify({ company: input }),
+        }
+      );
       setCompanies([company, ...companiesRef.current]);
       rememberActive(company.id);
-      return company;
+      return { company, ...(checkoutUrl ? { checkoutUrl } : {}), ...(checkoutError ? { checkoutError } : {}) };
     },
     [rememberActive, setCompanies]
   );
@@ -347,13 +384,52 @@ export function CofounderProvider({ children }: { children: React.ReactNode }) {
     [replaceCompany]
   );
 
-  const topUpCredits = useCallback(
-    async (companyId: string, amountCents: number) => {
-      const { company } = await api<{ company: CompanyWorkspace }>(`/api/companies/${companyId}/wallet/top-up`, {
+  const loadBilling = useCallback(async (companyId: string) => {
+    const { billing } = await api<{ billing: BillingSummary }>(`/api/companies/${companyId}/billing`);
+    return billing;
+  }, []);
+
+  const startCheckout = useCallback(
+    async (companyId: string, request: CheckoutRequest) => {
+      const response = await api<CheckoutResponse>(`/api/companies/${companyId}/billing/checkout`, {
         method: "POST",
-        body: JSON.stringify({ amountCents }),
+        body: JSON.stringify(request),
       });
+      if (response.url) {
+        window.location.assign(response.url);
+      } else if (response.company) {
+        replaceCompany(response.company);
+      }
+      return response.billing;
+    },
+    [replaceCompany]
+  );
+
+  const changePlan = useCallback(
+    async (companyId: string, plan: PlanName) => {
+      const { company, billing } = await api<{ company: CompanyWorkspace; billing: BillingSummary }>(
+        `/api/companies/${companyId}/billing/plan`,
+        { method: "POST", body: JSON.stringify({ plan }) }
+      );
       replaceCompany(company);
+      return billing;
+    },
+    [replaceCompany]
+  );
+
+  const openBillingPortal = useCallback(async (companyId: string) => {
+    const { url } = await api<{ url: string }>(`/api/companies/${companyId}/billing/portal`, { method: "POST" });
+    window.location.assign(url);
+  }, []);
+
+  const syncCheckout = useCallback(
+    async (companyId: string, sessionId: string) => {
+      const { company, billing } = await api<{ company: CompanyWorkspace; billing: BillingSummary }>(
+        `/api/companies/${companyId}/billing/sync`,
+        { method: "POST", body: JSON.stringify({ sessionId }) }
+      );
+      replaceCompany(company);
+      return { company, billing };
     },
     [replaceCompany]
   );
@@ -390,7 +466,11 @@ export function CofounderProvider({ children }: { children: React.ReactNode }) {
         updateCompany,
         sendAgentPrompt,
         resolveApproval,
-        topUpCredits,
+        loadBilling,
+        startCheckout,
+        changePlan,
+        openBillingPortal,
+        syncCheckout,
       }}
     >
       {children}
