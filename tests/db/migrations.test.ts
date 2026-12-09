@@ -63,11 +63,17 @@ describe("migrations", () => {
     for (const t of APP_TABLES) {
       const [idx] = await db.sql`select 1 from pg_indexes where schemaname = 'public' and indexname = ${t + "_sort_idx"}`;
       assert.ok(idx, `missing ${t}_sort_idx`);
-      // Chat history is server-written: members get a read-only policy there.
-      const name = t === "chat_turns" ? "chat: members read" : "members: full access";
-      const [policy] = await db.sql`select 1 from pg_policies where tablename = ${t} and policyname = ${name}`;
+      const [policy] = await db.sql`select 1 from pg_policies where tablename = ${t} and policyname = 'members: full access'`;
       assert.ok(policy, `missing members policy on ${t}`);
     }
+  });
+
+  test("chat history has restrictive policies that veto member writes", async () => {
+    const rows = await db.sql`
+      select policyname, cmd from pg_policies
+      where tablename = 'chat_turns' and permissive = 'RESTRICTIVE' order by cmd
+    `;
+    assert.deepEqual(rows.map((r) => r.cmd), ["DELETE", "INSERT", "UPDATE"]);
   });
 
   test("the sign-up trigger creates a profile", async () => {

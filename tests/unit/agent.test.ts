@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { agentConfigured, agentModel, historyMessages } from "../../src/server/agent/run";
 import { SYSTEM_PROMPT, workspaceContext } from "../../src/server/agent/prompt";
-import { AGENT_TOOLS, toolActivity, toolDefinitions } from "../../src/server/agent/tools";
+import { AGENT_TOOLS, STRICT_UNION_LIMIT, countUnionParams, toolActivity, toolDefinitions } from "../../src/server/agent/tools";
 import { SEED_COMPANIES } from "../../src/lib/seed-data";
 import type { ChatTurn } from "../../src/lib/types";
 
@@ -16,12 +16,15 @@ function walk(node: unknown, visit: (n: Record<string, unknown>, path: string) =
 }
 
 describe("tool definitions", () => {
-  test("every tool is strict, closed and free of unsupported keywords", () => {
+  test("strict tools stay within the API's union budget; every schema is closed and strict-safe", () => {
     const defs = toolDefinitions();
     assert.equal(defs.length, AGENT_TOOLS.length);
     assert.equal(new Set(defs.map((d) => d.name)).size, defs.length, "names are unique");
+    const strictUnions = defs.filter((d) => d.strict).reduce((n, d) => n + countUnionParams(d.input_schema), 0);
+    assert.ok(strictUnions <= STRICT_UNION_LIMIT, `strict tools hold ${strictUnions} union params (limit ${STRICT_UNION_LIMIT})`);
+    assert.ok(defs.filter((d) => d.strict).length >= defs.length / 2, "most tools stay strict");
+    for (const def of defs.filter((d) => !d.strict)) assert.equal("strict" in def, false, `${def.name} omits strict`);
     for (const def of defs) {
-      assert.equal(def.strict, true);
       assert.ok(def.description && def.description.length > 20, `${def.name} has a description`);
       walk(def.input_schema, (node, path) => {
         for (const key of UNSUPPORTED_IN_STRICT) assert.ok(!(key in node), `${def.name} ${path} has ${key}`);
@@ -97,7 +100,13 @@ describe("prompt", () => {
   });
 
   test("agentModel defaults to Opus 5.5; agentConfigured follows the env", () => {
-    const saved = { model: process.env.COFOUNDER_AGENT_MODEL, key: process.env.ANTHROPIC_API_KEY, token: process.env.ANTHROPIC_AUTH_TOKEN };
+    const saved = {
+      model: process.env.COFOUNDER_AGENT_MODEL,
+      key: process.env.ANTHROPIC_API_KEY,
+      token: process.env.ANTHROPIC_AUTH_TOKEN,
+      rule: process.env.ANTHROPIC_FEDERATION_RULE_ID,
+      org: process.env.ANTHROPIC_ORGANIZATION_ID,
+    };
     try {
       delete process.env.COFOUNDER_AGENT_MODEL;
       assert.equal(agentModel(), "claude-opus-5-5");
@@ -106,11 +115,17 @@ describe("prompt", () => {
       assert.equal(agentConfigured(), false);
       process.env.ANTHROPIC_API_KEY = "x";
       assert.equal(agentConfigured(), true);
+      delete process.env.ANTHROPIC_API_KEY;
+      process.env.ANTHROPIC_FEDERATION_RULE_ID = "fdrl_x";
+      process.env.ANTHROPIC_ORGANIZATION_ID = "org-x";
+      assert.equal(agentConfigured(), true, "federation settings count as configured");
     } finally {
       for (const [k, v] of [
         ["COFOUNDER_AGENT_MODEL", saved.model],
         ["ANTHROPIC_API_KEY", saved.key],
         ["ANTHROPIC_AUTH_TOKEN", saved.token],
+        ["ANTHROPIC_FEDERATION_RULE_ID", saved.rule],
+        ["ANTHROPIC_ORGANIZATION_ID", saved.org],
       ] as const) {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;

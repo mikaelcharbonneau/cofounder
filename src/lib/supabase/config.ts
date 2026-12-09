@@ -6,9 +6,13 @@ export function supabaseConfig() {
   return url && key ? { url, key } : null;
 }
 
-/** OAuth buttons to show on the login page. Each must be enabled in Supabase › Auth › Providers. */
+/**
+ * OAuth buttons to show on the login page, from NEXT_PUBLIC_OAUTH_PROVIDERS
+ * (e.g. "google,github"). None by default: list a provider only once it is
+ * enabled in Supabase › Authentication › Providers, or its button fails.
+ */
 export function oauthProviders(): ("google" | "apple" | "github")[] {
-  const raw = process.env.NEXT_PUBLIC_OAUTH_PROVIDERS ?? "google,apple,github";
+  const raw = process.env.NEXT_PUBLIC_OAUTH_PROVIDERS ?? "";
   return raw
     .split(",")
     .map((p) => p.trim().toLowerCase())

@@ -880,13 +880,37 @@ export function toToolSchema(schema: z.ZodType): Anthropic.Messages.Tool["input_
   return clean(raw) as Anthropic.Messages.Tool["input_schema"];
 }
 
+/**
+ * The API compiles strict tools into one grammar and refuses a request whose
+ * strict schemas hold more than 16 union-typed (nullable) parameters in all.
+ */
+export const STRICT_UNION_LIMIT = 16;
+
+/** How many union-typed parameters (anyOf) a tool schema holds. */
+export function countUnionParams(node: unknown): number {
+  if (Array.isArray(node)) return node.reduce((n: number, v) => n + countUnionParams(v), 0);
+  if (!node || typeof node !== "object") return 0;
+  const obj = node as Record<string, unknown>;
+  let n = Array.isArray(obj.anyOf) ? 1 : 0;
+  for (const v of Object.values(obj)) n += countUnionParams(v);
+  return n;
+}
+
+/**
+ * Tool definitions for the Messages API. Tools are strict (inputs guaranteed
+ * to match the schema) in order until the union budget is spent; the rest are
+ * sent without `strict`. Every input is still validated by runTool, and a bad
+ * one goes back to Claude as an error to correct.
+ */
 export function toolDefinitions(): Anthropic.Beta.Messages.BetaTool[] {
-  return AGENT_TOOLS.map((t) => ({
-    name: t.name,
-    description: t.description,
-    input_schema: toToolSchema(t.input) as Anthropic.Beta.Messages.BetaTool["input_schema"],
-    strict: true,
-  }));
+  let unions = 0;
+  return AGENT_TOOLS.map((t) => {
+    const input_schema = toToolSchema(t.input) as Anthropic.Beta.Messages.BetaTool["input_schema"];
+    const cost = countUnionParams(input_schema);
+    const strict = unions + cost <= STRICT_UNION_LIMIT;
+    if (strict) unions += cost;
+    return { name: t.name, description: t.description, input_schema, ...(strict ? { strict: true } : {}) };
+  });
 }
 
 export function toolActivity(name: string, input: unknown): string {

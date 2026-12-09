@@ -14,7 +14,12 @@ function isLocal(url: string) {
 
 /**
  * Shared Postgres pool. On Vercel use Supabase's transaction pooler
- * (port 6543), which does not support prepared statements.
+ * (port 6543), which does not support prepared statements, nor pipelining:
+ * postgres.js sends several queries down one connection when more run at
+ * once than the pool has connections, and through Supavisor that leaves
+ * server sessions waiting for the rest of a query that never comes (the
+ * request then hangs until the function times out). One query in flight per
+ * connection avoids it.
  */
 export function getSql(): Sql {
   if (!globalForDb.__cofounderSql) {
@@ -26,6 +31,7 @@ export function getSql(): Sql {
     }
     globalForDb.__cofounderSql = postgres(url, {
       prepare: false,
+      max_pipeline: 1,
       max: Number(process.env.DATABASE_POOL_MAX ?? 5),
       idle_timeout: 20,
       connect_timeout: 10,
