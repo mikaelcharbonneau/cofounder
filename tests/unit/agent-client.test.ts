@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { agentAuthMode, agentClient, identityTokenSource, resetAgentClient } from "../../src/server/agent/client";
+import { FEDERATION_AUDIENCE, agentAuthMode, agentClient, identityTokenSource, resetAgentClient } from "../../src/server/agent/client";
 
 /** An unsigned JWT that @vercel/oidc accepts as unexpired (it only reads exp). */
 function fakeVercelJwt() {
@@ -22,7 +22,7 @@ describe("agent client credentials", () => {
     assert.equal(agentAuthMode({ ANTHROPIC_AUTH_TOKEN: "t" }), "api_key");
   });
 
-  test("identityTokenSource: file, then value, then the Vercel token", async () => {
+  test("identityTokenSource: file, then value, then a Vercel token for Anthropic", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cf-idtoken-"));
     const file = join(dir, "token");
     writeFileSync(file, "from-file\n");
@@ -30,11 +30,23 @@ describe("agent client credentials", () => {
     assert.equal(await identityTokenSource({ ANTHROPIC_IDENTITY_TOKEN: "from-value" })(), "from-value");
 
     const saved = process.env.VERCEL_OIDC_TOKEN;
+    const realFetch = globalThis.fetch;
+    const exchanges: { token: string; aud: string }[] = [];
     try {
       const jwt = fakeVercelJwt();
       process.env.VERCEL_OIDC_TOKEN = jwt;
-      assert.equal(await identityTokenSource({})(), jwt);
+      // Vercel's audience exchange (https://oidc.vercel.com/~token).
+      globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+        assert.equal(String(url), "https://oidc.vercel.com/~token");
+        exchanges.push(JSON.parse(String(init!.body)));
+        return Response.json({ token: `for-anthropic-${exchanges.length}`, expiry: Math.floor(Date.now() / 1000) + 3600 });
+      }) as typeof fetch;
+      const source = identityTokenSource({});
+      assert.equal(await source(), "for-anthropic-1");
+      assert.equal(await source(), "for-anthropic-2", "a new JWT for every Claude token exchange");
+      assert.deepEqual(exchanges[0], { token: jwt, aud: FEDERATION_AUDIENCE });
     } finally {
+      globalThis.fetch = realFetch;
       if (saved === undefined) delete process.env.VERCEL_OIDC_TOKEN;
       else process.env.VERCEL_OIDC_TOKEN = saved;
     }

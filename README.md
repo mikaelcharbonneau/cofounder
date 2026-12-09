@@ -82,17 +82,17 @@ Each database test file creates and drops its own `cofounder_test_*` database.
    - Issuer URL `https://oidc.vercel.com/<team-slug>` (JWKS: discovery). This is
      Vercel's "Team" issuer mode, the default under Project › Settings ›
      Security › Secure backend access with OIDC federation.
-   - Audience `https://vercel.com/<team-slug>`, subject prefix
+   - Maximum token lifetime 2 hours (Vercel function tokens live 2 hours).
+   - Rule: audience `https://api.anthropic.com`, subject prefix
      `owner:<team-slug>:project:<project-name>:environment:*`, and claims
      `owner_id` = your team ID and `project_id` = your project ID, so only this
-     project's deployments match.
-   - Scope `workspace:developer`.
+     project's deployments match. Scope `workspace:developer`.
    Then set `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_...`),
    `ANTHROPIC_ORGANIZATION_ID` and `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_...`)
    in Vercel and redeploy. Leave `ANTHROPIC_API_KEY` unset there: a key wins
-   over federation. Each function exchanges its Vercel OIDC token
-   (`@vercel/oidc`) for a short-lived Claude token that the SDK caches and
-   renews.
+   over federation. The function asks Vercel (`@vercel/oidc`) for an OIDC
+   token addressed to `https://api.anthropic.com` and exchanges it for a
+   short-lived Claude token that the SDK caches and renews.
 4. In Supabase › Authentication › URL Configuration, set the Site URL to your
    Vercel domain and add `https://<your-domain>/os/auth/callback` (and your
    preview domains) to the redirect URLs.
