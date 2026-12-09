@@ -324,8 +324,8 @@ export function WorkspaceShell({
         >
           <TriangleAlert className="size-3.5 shrink-0" />
           <span>
-            The agent is offline: set <code className="font-mono-cf">ANTHROPIC_API_KEY</code> on the server to turn
-            it on. Your apps still work and save.
+            The agent is offline: connect the server to Claude (Workload Identity Federation or{" "}
+            <code className="font-mono-cf">ANTHROPIC_API_KEY</code>) to turn it on. Your apps still work and save.
           </span>
         </div>
       )}

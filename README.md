@@ -106,15 +106,31 @@ Each database test file creates and drops its own `cofounder_test_*` database.
 
 1. Import the repository in Vercel (framework: Next.js).
 2. Add the environment variables from `.env.example` (Production and Preview).
-   `ANTHROPIC_API_KEY`, `DATABASE_URL`, `STRIPE_SECRET_KEY` and
-   `STRIPE_WEBHOOK_SECRET` are secrets: paste them only into Vercel, never
-   into code or chat.
-3. In Supabase › Authentication › URL Configuration, set the Site URL to your
+   `DATABASE_URL`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are
+   secrets: paste them only into Vercel, never into code or chat.
+3. Connect the agent to Claude without an API key, using Workload Identity
+   Federation. In Claude Console › Workload identity › Connect workload, pick
+   Custom OIDC and enter:
+   - Issuer URL `https://oidc.vercel.com/<team-slug>` (JWKS: discovery). This is
+     Vercel's "Team" issuer mode, the default under Project › Settings ›
+     Security › Secure backend access with OIDC federation.
+   - Maximum token lifetime 2 hours (Vercel function tokens live 2 hours).
+   - Rule: audience `https://api.anthropic.com`, subject prefix
+     `owner:<team-slug>:project:<project-name>:environment:*`, and claims
+     `owner_id` = your team ID and `project_id` = your project ID, so only this
+     project's deployments match. Scope `workspace:developer`.
+   Then set `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_...`),
+   `ANTHROPIC_ORGANIZATION_ID` and `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_...`)
+   in Vercel and redeploy. Leave `ANTHROPIC_API_KEY` unset there: a key wins
+   over federation. The function asks Vercel (`@vercel/oidc`) for an OIDC
+   token addressed to `https://api.anthropic.com` and exchanges it for a
+   short-lived Claude token that the SDK caches and renews.
+4. In Supabase › Authentication › URL Configuration, set the Site URL to your
    Vercel domain and add `https://<your-domain>/os/auth/callback` (and your
    preview domains) to the redirect URLs.
-4. For the 6-digit email code, include `{{ .Token }}` in Supabase's "Magic Link"
+5. For the 6-digit email code, include `{{ .Token }}` in Supabase's "Magic Link"
    email template. Without it, people sign in with the link instead.
-5. Apply `supabase/migrations/` to the project (already done for the current
+6. Apply `supabase/migrations/` to the project (already done for the current
    project).
 
 ## Roadmap

@@ -200,8 +200,12 @@ describe("authenticated users", () => {
       cost: (await tx`update agent_runs set cost_cents = 0 where company_id = ${aliceCo} returning id`).length,
       wallet: (await tx`delete from wallet_transactions where company_id = ${aliceCo} returning id`).length,
       approvalsGone: (await tx`delete from approvals where company_id = ${aliceCo} returning id`).length,
+      chatEdit: (await tx`update chat_turns set text = 'forged' where company_id = ${aliceCo} returning id`).length,
+      chatGone: (await tx`delete from chat_turns where company_id = ${aliceCo} returning id`).length,
     }));
-    assert.deepEqual(changed, { approve: 0, cost: 0, wallet: 0, approvalsGone: 0 });
+    assert.deepEqual(changed, { approve: 0, cost: 0, wallet: 0, approvalsGone: 0, chatEdit: 0, chatGone: 0 });
+    const [{ n }] = await asUser(alice.id, (tx) => tx`select count(*)::int as n from chat_turns where company_id = ${aliceCo}`);
+    assert.ok(n > 0, "members can still read their chat history");
   });
 
   test("can write app rows in their company only", async () => {
