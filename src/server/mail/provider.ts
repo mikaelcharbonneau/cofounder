@@ -35,6 +35,11 @@ export interface MailProvider {
   /** Sends one email. The key makes retries of the same send safe. */
   send(email: OutgoingEmail, idempotencyKey: string): Promise<{ id: string }>;
   getReceivedEmail(id: string): Promise<ReceivedEmail>;
+  /**
+   * Signing secrets of the account's enabled webhooks whose endpoint is this
+   * path, so the server can check webhook signatures without a stored secret.
+   */
+  webhookSecrets?(endpointPath: string): Promise<string[]>;
 }
 
 /** A provider refusal or outage, with a message that is safe to show. */
@@ -157,6 +162,27 @@ export function resendProvider(config: MailConfig, fetchImpl: FetchLike = fetch)
         })),
         dmarc: authResult(body.dmarc),
       };
+    },
+    async webhookSecrets(endpointPath) {
+      const list = await call("/webhooks?limit=100", { method: "GET" });
+      const items = Array.isArray(list.data) ? (list.data as Record<string, unknown>[]) : [];
+      const secrets: string[] = [];
+      for (const item of items) {
+        const id = asString(item?.id);
+        const endpoint = asString(item?.endpoint);
+        if (!id || !endpoint || (item.status && item.status !== "enabled")) continue;
+        let path: string;
+        try {
+          path = new URL(endpoint).pathname.replace(/\/+$/, "");
+        } catch {
+          continue;
+        }
+        if (path !== endpointPath) continue;
+        const secret = asString(item.signing_secret) ?? asString((await call(`/webhooks/${encodeURIComponent(id)}`, { method: "GET" })).signing_secret);
+        if (secret) secrets.push(secret);
+        if (secrets.length >= 5) break;
+      }
+      return secrets;
     },
   };
 }

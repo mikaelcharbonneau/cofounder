@@ -192,6 +192,24 @@ describe("Resend client", () => {
     );
   });
 
+  test("webhook secrets come from the enabled webhooks on our path", async () => {
+    const provider = resendProvider(config, (async (url: string) => {
+      if (url.endsWith("/webhooks?limit=100")) {
+        return Response.json({
+          object: "list",
+          data: [
+            { id: "wh_1", status: "enabled", endpoint: "https://app.test/api/mail/webhooks/resend" },
+            { id: "wh_2", status: "enabled", endpoint: "https://other.test/hooks" },
+            { id: "wh_3", status: "disabled", endpoint: "https://app.test/api/mail/webhooks/resend" },
+          ],
+        });
+      }
+      assert.equal(url, "https://resend.test/webhooks/wh_1");
+      return Response.json({ object: "webhook", id: "wh_1", signing_secret: "whsec_abc" });
+    }) as unknown as typeof fetch);
+    assert.deepEqual(await provider.webhookSecrets!("/api/mail/webhooks/resend"), ["whsec_abc"]);
+  });
+
   test("a received email is read with its headers and attachments", async () => {
     const provider = resendProvider(config, (async (url: string) => {
       assert.equal(url, "https://resend.test/emails/receiving/em_1");

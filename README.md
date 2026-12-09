@@ -71,8 +71,10 @@ Mail goes through [Resend](https://resend.com). To turn it on:
    `https://<your-app>/api/mail/webhooks/resend` for `email.received`,
    `email.sent`, `email.delivered`, `email.delivery_delayed`, `email.bounced`,
    `email.complained` and `email.failed`.
-3. Set `RESEND_API_KEY`, `MAIL_DOMAIN` and `RESEND_WEBHOOK_SECRET` (see
-   `.env.example`).
+3. Set `RESEND_API_KEY` and `MAIL_DOMAIN` (see `.env.example`). Installing
+   Resend from the Vercel Marketplace sets `RESEND_API_KEY` for you. The
+   webhook's signing secret is read from Resend with the API key and cached;
+   set `RESEND_WEBHOOK_SECRET` only if you prefer to pin it.
 
 How it works (`src/server/mail/`):
 

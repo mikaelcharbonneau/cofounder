@@ -3,22 +3,23 @@ import { HttpError, route } from "../../../../../server/errors";
 import { mailConfig } from "../../../../../server/mail/config";
 import { handleMailWebhook, type MailWebhookEvent } from "../../../../../server/mail/inbound";
 import { MailProviderError } from "../../../../../server/mail/provider";
-import { signatureHeaders, verifyWebhookSignature } from "../../../../../server/mail/webhook-signature";
+import { checkWebhookSignature } from "../../../../../server/mail/webhook-secrets";
+import { signatureHeaders } from "../../../../../server/mail/webhook-signature";
 
 export const maxDuration = 60;
 
 /**
  * Resend webhook: received emails (email.received) and delivery updates for
- * the emails we sent. Requests must carry a valid signature. Any 2xx tells
+ * the emails we sent. Requests must carry a valid signature (checked with
+ * RESEND_WEBHOOK_SECRET, or with the webhook's secret read from Resend). Any 2xx tells
  * Resend not to retry, so failures that could pass later answer 5xx.
  */
 export const POST = route(async (request: Request) => {
-  const secret = mailConfig()?.webhookSecret;
-  if (!secret) throw new HttpError(503, "Mail webhooks are not configured.", "not_configured");
+  if (!mailConfig()) throw new HttpError(503, "Mail webhooks are not configured.", "not_configured");
   const body = await request.text();
-  if (!verifyWebhookSignature(secret, signatureHeaders(request.headers), body)) {
-    throw new HttpError(401, "Invalid signature.", "invalid_signature");
-  }
+  const checked = await checkWebhookSignature(signatureHeaders(request.headers), body);
+  if (checked === "not_configured") throw new HttpError(503, "Mail webhooks are not configured.", "not_configured");
+  if (checked !== "ok") throw new HttpError(401, "Invalid signature.", "invalid_signature");
   let event: MailWebhookEvent;
   try {
     event = JSON.parse(body) as MailWebhookEvent;

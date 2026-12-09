@@ -19,6 +19,7 @@ import {
   type OutgoingEmail,
   type ReceivedEmail,
 } from "../../src/server/mail/provider";
+import { resetWebhookSecretsForTests } from "../../src/server/mail/webhook-secrets";
 import { signPayload } from "../../src/server/mail/webhook-signature";
 import { applyWorkspacePatch, createCompany, createDemoCompany, loadWorkspace } from "../../src/server/workspace";
 import { POST as webhookRoute } from "../../src/app/api/mail/webhooks/resend/route";
@@ -40,6 +41,7 @@ class FakeResend implements MailProvider {
   failures: MailProviderError[] = [];
   received = new Map<string, ReceivedEmail>();
   gate: Promise<void> | null = null;
+  webhookSecrets?: (path: string) => Promise<string[]>;
 
   async send(email: OutgoingEmail, key: string) {
     if (this.gate) await this.gate;
@@ -533,6 +535,32 @@ describe("webhook route", () => {
       })
     );
   }
+
+  test("without a stored secret, the webhook's secret is read from the provider and cached", async () => {
+    const { threadId } = await send({ mode: "new", to: "sam@example.com", subject: "Intro", body: "Hi" });
+    const body = JSON.stringify({ type: "email.delivered", data: { email_id: fake.sent[0].id } });
+    const saved = process.env.RESEND_WEBHOOK_SECRET;
+    delete process.env.RESEND_WEBHOOK_SECRET;
+    resetWebhookSecretsForTests();
+    let reads = 0;
+    fake.webhookSecrets = async (path: string) => {
+      reads++;
+      assert.equal(path, "/api/mail/webhooks/resend");
+      return [SECRET];
+    };
+    try {
+      assert.equal((await post(body, "v1,AAAA")).status, 401);
+      assert.equal((await post(body)).status, 200);
+      assert.equal(reads, 1, "one read serves both requests");
+      assert.equal((await thread(threadId)).messages[0].status, "delivered");
+      resetWebhookSecretsForTests();
+      fake.webhookSecrets = async () => [];
+      assert.equal((await post(body)).status, 503);
+    } finally {
+      process.env.RESEND_WEBHOOK_SECRET = saved;
+      resetWebhookSecretsForTests();
+    }
+  });
 
   test("signed events are handled; unsigned ones are refused", async () => {
     const { threadId } = await send({ mode: "new", to: "sam@example.com", subject: "Intro", body: "Hi" });
