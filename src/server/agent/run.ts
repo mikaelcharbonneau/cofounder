@@ -11,6 +11,8 @@ import type { AgentToolCall, AppViewId, ApprovalCard, ChatTurn, CompanyWorkspace
 import { clockLabel } from "../../lib/time";
 import type { Sql } from "../db";
 import { loadWorkspace } from "../workspace";
+import { billingBlocker } from "../billing/accounts";
+import { afterAgentUsage } from "../billing/auto-top-up";
 import { SYSTEM_PROMPT, workspaceContext } from "./prompt";
 import { emptyUsage, usageCostCents, type UsageTotals } from "./pricing";
 import { newId, runTool, toolActivity, toolDefinitions, type ToolContext } from "./tools";
@@ -174,9 +176,12 @@ export async function* runAgent(opts: RunAgentOptions): AsyncGenerator<AgentEven
       insertTurn(sql, companyId, { id: turnId, role: "assistant", text, timestamp: clockLabel(now(), timeZone), toolCalls });
 
     const spent = before.monthlySpend.agentsCents + before.monthlySpend.toolsCents + before.monthlySpend.hostingCents;
+    const planBlocker = await billingBlocker(sql, companyId);
     const blocker = !opts.client && !agentConfigured()
       ? "I'm not connected to Claude yet. Connect the deployment with Workload Identity Federation (or add ANTHROPIC_API_KEY), then send this again."
-      : before.creditsCents <= 0
+      : planBlocker
+        ? planBlocker
+        : before.creditsCents <= 0
         ? "You're out of agent credit. Add funds in Wallet and I'll pick this up."
         : spent >= before.monthlyBudgetCents
           ? "This month's spending budget is used up. Raise it in Wallet if you want me to keep going."
@@ -332,6 +337,7 @@ export async function* runAgent(opts: RunAgentOptions): AsyncGenerator<AgentEven
         `;
       }
     });
+    if (costCents > 0) await afterAgentUsage(sql, companyId);
 
     yield {
       type: "done",

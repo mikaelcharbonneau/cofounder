@@ -1,10 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
-import { Download, ChevronRight, ChevronLeft, Plus, CreditCard, Check } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Download, ChevronRight, ChevronLeft, Plus, CreditCard, Check, ExternalLink } from "lucide-react";
 import { CompanyWorkspace } from "../../../lib/types";
-import { useCofounderStore } from "../../../lib/store";
-import { PLANS } from "../../../lib/plans";
+import { ApiError, useCofounderStore } from "../../../lib/store";
+import { PLANS, type PlanName } from "../../../lib/plans";
+import type { BillingSummary } from "../../../lib/billing";
+import {
+  cardBrandLabel,
+  planStatusText,
+  takePendingFirstPrompt,
+} from "../../../lib/billing-client";
 import { toast } from "sonner";
 
 const planDollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
@@ -14,11 +20,198 @@ function planLabel(plan: CompanyWorkspace["plan"]) {
   return `${planDollars(terms.priceCents)}/mo, includes ${planDollars(terms.includedCreditCents)} credit`;
 }
 
+const PLAN_ORDER: PlanName[] = ["Starter", "Scale"];
+
+// Checkout sessions already confirmed in this tab, so a remount doesn't confirm twice.
+const handledCheckouts = new Set<string>();
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "unknown error";
+}
+
 export function WalletApp({ company }: { company: CompanyWorkspace }) {
-  const { updateCompany, topUpCredits } = useCofounderStore();
+  const { updateCompany, loadBilling, startCheckout, changePlan, openBillingPortal, syncCheckout, sendAgentPrompt } =
+    useCofounderStore();
   const [view, setView] = useState<"overview" | "purchases">("overview");
   const [topUpAmount, setTopUpAmount] = useState<number>(50);
-  const [charging, setCharging] = useState(false);
+  const [billing, setBilling] = useState<BillingSummary | null>(null);
+  const [billingError, setBillingError] = useState<string | null>(null);
+  /** Which billing action is running: blocks double clicks and labels the button. */
+  const [busy, setBusy] = useState<"top_up" | "plan" | "portal" | "sync" | null>(null);
+  const [confirmPlan, setConfirmPlan] = useState<PlanName | null>(null);
+
+  const companyId = company.id;
+  const companyRef = useRef(company);
+  useEffect(() => {
+    companyRef.current = company;
+  }, [company]);
+
+  const refreshBilling = useCallback(async () => {
+    try {
+      const next = await loadBilling(companyId);
+      setBilling(next);
+      setBillingError(null);
+      return next;
+    } catch (error) {
+      setBillingError(errorMessage(error));
+      return null;
+    }
+  }, [companyId, loadBilling]);
+
+  /**
+   * On arrival: load billing, and when Stripe Checkout sent us back here,
+   * confirm the payment and clean the address bar.
+   */
+  const arrive = useCallback(async () => {
+    const params = new URLSearchParams(window.location.search);
+    const outcome = params.get("checkout");
+    const sessionId = params.get("session_id");
+    if (!outcome) {
+      await refreshBilling();
+      return;
+    }
+    params.delete("checkout");
+    params.delete("session_id");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+
+    if (outcome !== "success" || !sessionId) {
+      toast("Checkout canceled, nothing was charged.");
+      await refreshBilling();
+      return;
+    }
+    if (handledCheckouts.has(sessionId)) {
+      await refreshBilling();
+      return;
+    }
+    handledCheckouts.add(sessionId);
+
+    const before = companyRef.current;
+    setBusy("sync");
+    try {
+      const wasActive = (await loadBilling(companyId).catch(() => null))?.active ?? false;
+      const { company: fresh, billing: next } = await syncCheckout(companyId, sessionId);
+      setBilling(next);
+      setBillingError(null);
+      const added = fresh.creditsCents - before.creditsCents;
+      const result =
+        added >= 1
+          ? `${planDollars(Math.round(added))} credit added`
+          : `Wallet balance ${planDollars(Math.max(0, Math.round(fresh.creditsCents)))}`;
+      if (next.active && !wasActive) {
+        toast.success(`${fresh.plan} plan active: ${result}.`);
+      } else {
+        toast.success(`Payment received: ${result}.`);
+      }
+      if (next.active) {
+        const prompt = takePendingFirstPrompt(companyId);
+        if (prompt) void sendAgentPrompt(companyId, prompt);
+      }
+    } catch (error) {
+      toast.error(`Couldn't confirm the payment yet: ${errorMessage(error)}. Refresh in a moment.`);
+      handledCheckouts.delete(sessionId);
+      await refreshBilling();
+    } finally {
+      setBusy(null);
+    }
+  }, [companyId, loadBilling, refreshBilling, sendAgentPrompt, syncCheckout]);
+
+  useEffect(() => {
+    // arrive() sets state only after its first fetch starts; it runs once per company.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void arrive();
+    // The query string is read on arrival only, not when the store's functions change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId]);
+
+  const mode = billing?.mode ?? null;
+  const active = billing?.active ?? false;
+  const otherPlan: PlanName = company.plan === "Scale" ? "Starter" : "Scale";
+
+  const handleBillingError = (error: unknown, what: string) => {
+    if (error instanceof ApiError && error.code === "no_plan") {
+      toast.error("Choose a plan first: credit can be added once the plan is active.");
+    } else if (error instanceof ApiError && error.code === "not_configured") {
+      toast.error("Billing isn't set up on this deployment yet.");
+    } else {
+      toast.error(`Couldn't ${what}: ${errorMessage(error)}`);
+    }
+  };
+
+  const handleTopUp = async () => {
+    if (busy || !active) return;
+    setBusy("top_up");
+    try {
+      const next = await startCheckout(companyId, { kind: "top_up", amountCents: topUpAmount * 100 });
+      setBilling(next);
+      if (next.mode !== "stripe") {
+        toast.success(`Added $${topUpAmount}.00 of credit to ${company.name} (simulated, no card charged)`);
+        setBusy(null);
+      }
+      // Stripe: the browser is on its way to Checkout; keep the button busy.
+    } catch (error) {
+      handleBillingError(error, "start the payment");
+      setBusy(null);
+    }
+  };
+
+  const handleChoosePlan = async (plan: PlanName) => {
+    if (busy) return;
+    setBusy("plan");
+    try {
+      const next = await startCheckout(companyId, { kind: "plan", plan });
+      setBilling(next);
+      if (next.mode !== "stripe") {
+        toast.success(`${company.name} is on the ${plan} plan (simulated, no card charged)`);
+        setBusy(null);
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "plan_active") {
+        toast.error("This company already has an active plan. Use Switch plan instead.");
+        void refreshBilling();
+      } else {
+        handleBillingError(error, "start checkout");
+      }
+      setBusy(null);
+    }
+  };
+
+  const handleSwitchPlan = async (plan: PlanName) => {
+    if (busy) return;
+    setBusy("plan");
+    try {
+      const next = await changePlan(companyId, plan);
+      setBilling(next);
+      setConfirmPlan(null);
+      toast.success(
+        next.mode === "simulated"
+          ? `Switched ${company.name} to the ${plan} plan (simulated: nothing charged)`
+          : PLAN_ORDER.indexOf(plan) > PLAN_ORDER.indexOf(company.plan)
+            ? `Upgraded ${company.name} to ${plan}. The prorated difference was charged and its credit added.`
+            : `${company.name} moves to ${plan} at the next renewal.`
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "no_plan") {
+        toast.error("There's no active plan to switch. Choose a plan instead.");
+        void refreshBilling();
+      } else {
+        handleBillingError(error, "switch plans");
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handlePortal = async () => {
+    if (busy) return;
+    setBusy("portal");
+    try {
+      await openBillingPortal(companyId);
+    } catch (error) {
+      handleBillingError(error, "open billing settings");
+      setBusy(null);
+    }
+  };
 
   const totalSpendCents =
     company.monthlySpend.agentsCents +
@@ -27,20 +220,6 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
 
   const formatMoney = (cents: number) =>
     new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
-
-  // Credits are server-owned: the top-up endpoint adds them (simulated until real billing).
-  const handleTopUp = async () => {
-    if (charging) return;
-    setCharging(true);
-    try {
-      await topUpCredits(company.id, topUpAmount * 100);
-      toast.success(`Added $${topUpAmount}.00 of credit to ${company.name} (simulated, no card charged)`);
-    } catch (error) {
-      toast.error(`Couldn't add credit: ${error instanceof Error ? error.message : "unknown error"}`);
-    } finally {
-      setCharging(false);
-    }
-  };
 
   const changeBudget = (deltaCents: number) =>
     updateCompany(company.id, (c) => ({
@@ -170,22 +349,106 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
           <h2 className="text-[14px] font-semibold text-[var(--cf-text)]">Wallet</h2>
           <span className="rounded-full bg-[var(--cf-well)] px-2 py-0.5 text-[11px] font-medium text-[var(--cf-text-70)]">
             {company.plan} plan ({planLabel(company.plan)})
+            {billing && (
+              <span
+                className={
+                  billing.status === "past_due" || (billing.mode === "stripe" && !billing.active)
+                    ? "text-[#c0392b]"
+                    : undefined
+                }
+              >
+                {" · "}
+                {planStatusText(billing)}
+              </span>
+            )}
           </span>
+          {billing?.testMode && (
+            <span className="rounded-full bg-[#f5a623]/15 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-[#b7791f]">
+              Test mode
+            </span>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            const nextPlan = company.plan === "Scale" ? "Starter" : "Scale";
-            updateCompany(company.id, (c) => ({ ...c, plan: nextPlan }));
-            toast.success(`Switched ${company.name} to the ${nextPlan} plan (billing is simulated: nothing charged)`);
-          }}
-          className="cf-glass-btn rounded-full px-3 py-1 text-[11.5px] font-medium"
-        >
-          Switch to {company.plan === "Scale" ? "Starter" : "Scale"} (
-          {planDollars(PLANS[company.plan === "Scale" ? "Starter" : "Scale"].priceCents)}/mo)
-        </button>
+        <div className="flex items-center gap-1.5">
+          {mode === "stripe" && billing && billing.status !== "none" && (
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={handlePortal}
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium text-[var(--cf-text-70)] hover:text-[var(--cf-text)] disabled:opacity-50"
+            >
+              <span>{busy === "portal" ? "Opening…" : "Manage billing"}</span>
+              <ExternalLink className="size-3" />
+            </button>
+          )}
+          {mode === "off" ? (
+            <span className="rounded-full bg-[var(--cf-well)] px-3 py-1 text-[11.5px] font-medium text-[var(--cf-text-50)]">
+              Billing isn&apos;t set up on this deployment
+            </span>
+          ) : billing && !active ? (
+            PLAN_ORDER.map((plan) => (
+              <button
+                key={plan}
+                type="button"
+                disabled={busy !== null}
+                onClick={() => handleChoosePlan(plan)}
+                className={`rounded-full px-3 py-1 text-[11.5px] font-medium disabled:opacity-50 ${
+                  plan === company.plan
+                    ? "bg-[#202020] text-white dark:bg-white dark:text-[#202020] hover:opacity-90"
+                    : "cf-glass-btn"
+                }`}
+              >
+                Choose {plan} ({planDollars(PLANS[plan].priceCents)}/mo)
+              </button>
+            ))
+          ) : (
+            <button
+              type="button"
+              disabled={!billing || busy !== null}
+              aria-expanded={confirmPlan !== null}
+              onClick={() => setConfirmPlan((open) => (open ? null : otherPlan))}
+              className="cf-glass-btn rounded-full px-3 py-1 text-[11.5px] font-medium disabled:opacity-50"
+            >
+              Switch to {otherPlan} ({planDollars(PLANS[otherPlan].priceCents)}/mo)
+            </button>
+          )}
+        </div>
       </header>
+
+      {confirmPlan && active && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cf-border-subtle)] bg-[var(--cf-well)] px-4 py-2.5 shrink-0">
+          <p className="text-[12px] leading-relaxed text-[var(--cf-text-80)]">
+            {mode === "simulated"
+              ? `Switch ${company.name} to ${confirmPlan}? Billing is simulated, so nothing is charged.`
+              : PLAN_ORDER.indexOf(confirmPlan) > PLAN_ORDER.indexOf(company.plan)
+                ? `Upgrade to ${confirmPlan} (${planDollars(PLANS[confirmPlan].priceCents)}/mo)? The prorated difference for the rest of this period is charged now, and its share of the ${planDollars(PLANS[confirmPlan].includedCreditCents)} monthly credit is added right away.`
+                : `Move to ${confirmPlan} (${planDollars(PLANS[confirmPlan].priceCents)}/mo)? It takes effect at your next renewal; this period stays as paid and nothing is refunded.`}
+          </p>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setConfirmPlan(null)}
+              className="rounded-full px-3 py-1 text-[11.5px] font-medium text-[var(--cf-text-70)] hover:text-[var(--cf-text)]"
+            >
+              Keep {company.plan}
+            </button>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => handleSwitchPlan(confirmPlan)}
+              className="rounded-full bg-[#202020] px-3 py-1 text-[11.5px] font-medium text-white hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-[#202020]"
+            >
+              {busy === "plan" ? "Switching…" : `Switch to ${confirmPlan}`}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {billingError && !billing && (
+        <p className="border-b border-[var(--cf-border-subtle)] bg-[#d9473b]/10 px-4 py-2 text-[12px] text-[#c0392b]">
+          Couldn&apos;t load billing: {billingError}
+        </p>
+      )}
 
       <div className="cf-scroll flex-1 overflow-y-auto p-6">
         <div className="mx-auto max-w-4xl space-y-6">
@@ -245,15 +508,33 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
 
                 <button
                   type="button"
-                  disabled={charging}
+                  disabled={busy !== null || !active}
                   onClick={handleTopUp}
                   className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[9px] bg-[#202020] dark:bg-white text-[12.5px] font-medium text-white dark:text-[#202020] hover:opacity-90 disabled:opacity-50"
                 >
                   <Plus className="size-3.5" />
-                  <span>{charging ? "Adding credit…" : `Add $${topUpAmount}.00 credit`}</span>
+                  <span>
+                    {busy === "top_up"
+                      ? mode === "stripe"
+                        ? "Opening checkout…"
+                        : "Adding credit…"
+                      : busy === "sync"
+                        ? "Confirming payment…"
+                        : `Add $${topUpAmount}.00 credit`}
+                  </span>
                 </button>
                 <p className="text-center text-[11px] text-[var(--cf-text-50)]">
-                  Add credit (simulated, no card charged)
+                  {!billing
+                    ? "\u00a0"
+                    : mode === "off"
+                      ? "Billing isn't set up on this deployment"
+                      : !active
+                        ? "Choose a plan first"
+                        : mode === "simulated"
+                          ? "Simulated billing: no card is charged"
+                          : billing.testMode
+                            ? "Paid with Stripe · test card 4242 4242 4242 4242"
+                            : "Paid with Stripe"}
                 </p>
               </div>
             </div>
@@ -443,10 +724,24 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
                 </span>
                 .
               </div>
-              <p className="text-[11px] leading-relaxed text-[var(--cf-text-50)]">
-                The rule is saved now and starts working once real billing is connected. Nothing is charged
-                automatically yet.
-              </p>
+              <div className="space-y-1">
+                <p className="text-[11px] leading-relaxed text-[var(--cf-text-50)]">
+                  {!billing
+                    ? "\u00a0"
+                    : mode === "simulated"
+                      ? "Simulated: credit is added without a charge."
+                      : mode === "off"
+                        ? "Billing isn't set up on this deployment, so nothing is charged."
+                        : billing.card
+                          ? `Charges ${cardBrandLabel(billing.card.brand)}${billing.card.last4 ? ` •••• ${billing.card.last4}` : ""} when credit drops below the threshold, at most 5 times a day.`
+                          : "Add credit once with a card to turn on auto-recharge."}
+                </p>
+                {billing?.autoTopUpError && (
+                  <p className="text-[11px] leading-relaxed text-[#c0392b]/80">
+                    Last auto-recharge failed: {billing.autoTopUpError}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         </div>

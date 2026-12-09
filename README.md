@@ -7,7 +7,7 @@ Social and Ads, with a chat on the left that works across all of them.
 > **Before any public deploy:** give the product its own name and logo. The UI
 > still mirrors cofounder.co's look and naming.
 
-## What's real in phase 1
+## What's real so far
 
 | Area | Status |
 | --- | --- |
@@ -15,7 +15,7 @@ Social and Ads, with a chat on the left that works across all of them.
 | Data | Postgres (Supabase). Every app's records are saved per company; edits sync as small patches |
 | Agent | Claude via the Anthropic API (`claude-opus-5-5` by default) with tools for every app, web search, and approval cards for anything that would leave the workspace |
 | Sending email, posting, ads, buying domains | **Simulated.** Approving marks the item done and says so; nothing leaves the app yet (phase 2) |
-| Money | **Simulated.** Plans grant their included credit ($12 Starter, $120 Scale); top-ups add credit without charging a card. Agent usage is metered at real token prices and deducted (phase 3 adds Stripe) |
+| Money | **Stripe** (phase 3). Each company subscribes to Starter ($20/mo, includes $12 of agent credit) or Scale ($200/mo, includes $120) through Stripe Checkout; every paid month adds the included credit. Top-ups and auto-recharge buy more. Agent usage is metered at real token prices and deducted. Without Stripe keys, local development simulates billing |
 | Your own agents (phase 4) | API keys, OAuth connectors, an MCP server at `/mcp` and a REST API at `/api/v1`, so Claude, ChatGPT, Codex or Cursor can run the company. See below |
 
 ## How it fits together
@@ -35,8 +35,40 @@ Social and Ads, with a chat on the left that works across all of them.
 - `supabase/migrations/`: schema. Row-level security limits the Supabase Data
   API to a member's own companies, as a second line of defence; credits, spend,
   approvals, usage and chat history can only be written by the server.
+- `src/server/billing/`: Stripe. Checkout for plans and top-ups, plan
+  switching, the billing portal, auto-recharge, and the webhook. Credit is only
+  ever added for a payment Stripe confirms, once per paying invoice or payment
+  (`wallet_transactions.stripe_ref`), whether the webhook or the browser's
+  return from Checkout gets there first.
 - `src/proxy.ts`: refreshes the Supabase session and sends signed-out visitors
   to `/os/login`.
+
+## Billing
+
+| | |
+| --- | --- |
+| Plans | One Stripe customer and subscription per company. A new company opens Checkout for its plan; the agent starts once it's paid. Each paid plan invoice adds 60% of what it charged as agent credit ($12 of $20, $120 of $200) |
+| Switching plans | Wallet › Switch. Upgrades charge the prorated difference now and add prorated credit; downgrades bill the new price from the next renewal |
+| Top-ups | Wallet › Add credit, through Checkout (needs an active plan). The card is saved for auto-recharge |
+| Auto-recharge | When a message leaves credit under the threshold, the saved card is charged for the chosen amount ($5 to $500), at most 5 times a day. A decline pauses it until a payment succeeds |
+| Manage billing | Stripe's billing portal: card, invoices, cancel at the end of the period |
+| Who | Owners and admins change plans and pay; every member can see the status |
+
+Setup (test mode):
+
+1. Put a **test** secret key in `STRIPE_SECRET_KEY` (`sk_test_...`). Prices for
+   both plans are created in that account on first use.
+2. Add a webhook endpoint at `https://<your-domain>/api/stripe/webhook` with
+   these events, and put its signing secret in `STRIPE_WEBHOOK_SECRET`:
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   `invoice.paid`, `customer.subscription.created`,
+   `customer.subscription.updated`, `customer.subscription.deleted`,
+   `payment_intent.succeeded`, `payment_intent.payment_failed`.
+   Locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
+3. Pay with `4242 4242 4242 4242`, any future date and any CVC.
+
+Live keys are refused until `STRIPE_ALLOW_LIVE_MODE=1` is set. Refunds made in
+the Stripe dashboard don't remove credit yet; adjust it by hand if needed.
 
 ## Run it locally
 
@@ -186,8 +218,8 @@ Each database test file creates and drops its own `cofounder_test_*` database.
 
 1. Import the repository in Vercel (framework: Next.js).
 2. Add the environment variables from `.env.example` (Production and Preview).
-   `DATABASE_URL` is a secret: paste it only into Vercel, never into code or
-   chat.
+   `DATABASE_URL`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are
+   secrets: paste them only into Vercel, never into code or chat.
 3. Connect the agent to Claude without an API key, using Workload Identity
    Federation. In Claude Console › Workload identity › Connect workload, pick
    Custom OIDC and enter:
@@ -210,14 +242,15 @@ Each database test file creates and drops its own `cofounder_test_*` database.
    preview domains) to the redirect URLs.
 5. For the 6-digit email code, include `{{ .Token }}` in Supabase's "Magic Link"
    email template. Without it, people sign in with the link instead.
-6. Apply `supabase/migrations/` to the project (phase 1's are already applied
-   to the current project; `20261209100000_api_access.sql` is new in phase 4).
+6. Apply `supabase/migrations/` to the project. The earlier ones are already
+   applied to the current project; `20261209100000_api_access.sql` (phase 4)
+   still has to be.
 7. Set `COFOUNDER_PUBLIC_URL` to the production address so OAuth and the MCP
    resource URI use one canonical origin.
 
 ## Roadmap
 
-Phase 2: real mail, files, calendar and texts. Phase 3: Stripe billing and
-payouts. Phase 4 (API keys, REST, MCP and OAuth for your own agents) is in;
+Phase 2: real mail, files, calendar and texts. Phase 3: Stripe billing (done)
+and payouts. Phase 4 (API keys, REST, MCP and OAuth for your own agents) is in;
 the rest of Settings follows. Phase 5: domains, social, ads and analytics
 integrations, routines.

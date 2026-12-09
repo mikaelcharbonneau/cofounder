@@ -12,17 +12,19 @@ import { SEED_COMPANIES } from "../../src/lib/seed-data";
 describe("workspacePatchSchema", () => {
   test("accepts an empty patch and editable company fields", () => {
     assert.deepEqual(workspacePatchSchema.parse({}), {});
-    const parsed = workspacePatchSchema.parse({ company: { name: "  Acme  ", goalCurrent: 3, plan: "Scale" } });
-    assert.deepEqual(parsed.company, { name: "Acme", goalCurrent: 3, plan: "Scale" });
+    const parsed = workspacePatchSchema.parse({ company: { name: "  Acme  ", goalCurrent: 3, monthlyBudgetCents: 500 } });
+    assert.deepEqual(parsed.company, { name: "Acme", goalCurrent: 3, monthlyBudgetCents: 500 });
   });
 
   test("rejects unknown company fields", () => {
     assert.throws(() => workspacePatchSchema.parse({ company: { nickname: "x" } }));
   });
 
-  for (const field of ["creditsCents", "monthlySpend", "metrics", "id", "slug", "chat", "isDemo"]) {
+  // The plan changes only through billing.
+  for (const field of ["creditsCents", "monthlySpend", "metrics", "id", "slug", "chat", "isDemo", "plan"]) {
     test(`rejects server-owned company field ${field}`, () => {
-      const value = field === "monthlySpend" ? { agentsCents: 0, toolsCents: 0, hostingCents: 0 } : 1;
+      const value =
+        field === "monthlySpend" ? { agentsCents: 0, toolsCents: 0, hostingCents: 0 } : field === "plan" ? "Scale" : 1;
       assert.throws(() => workspacePatchSchema.parse({ company: { [field]: value } }));
     });
   }

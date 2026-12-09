@@ -1,7 +1,9 @@
 /**
  * Plan terms, as on cofounder.co/pricing (checked Dec 9, 2026).
- * Billing is simulated until Stripe arrives in phase 3: choosing a plan grants
- * its usage credit once, and no card is charged.
+ * Each plan is a monthly Stripe subscription; every paid month adds the
+ * included credit (see src/server/billing). Without Stripe keys, local
+ * development simulates billing: a new company gets its plan's credit once and
+ * no card is charged.
  */
 export const PLANS = {
   Starter: {

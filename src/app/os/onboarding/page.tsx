@@ -6,6 +6,7 @@ import { ArrowLeft, Check, Compass, Sparkles } from "lucide-react";
 import { useCofounderStore } from "../../../lib/store";
 import { createCompanySchema, type CreateCompanyInput } from "../../../lib/schemas";
 import { PLANS } from "../../../lib/plans";
+import { savePendingFirstPrompt } from "../../../lib/billing-client";
 import { toast } from "sonner";
 
 const dollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
@@ -79,7 +80,21 @@ export default function OnboardingPage() {
     setFormError(null);
     setBusy("create");
     try {
-      const created = await createCompany(parsed.data);
+      const { company: created, checkoutUrl, checkoutError } = await createCompany(parsed.data);
+      if (checkoutUrl) {
+        // Pay for the plan first; the first agent message is sent once Checkout brings us back.
+        savePendingFirstPrompt(created.id, firstPrompt(parsed.data));
+        toast.success(`${created.name} is set up. Taking you to checkout…`);
+        window.location.assign(checkoutUrl);
+        return;
+      }
+      if (checkoutError) {
+        savePendingFirstPrompt(created.id, firstPrompt(parsed.data));
+        toast.error(checkoutError);
+        router.push(`/os/c/${created.slug}/wallet`);
+        setBusy(null);
+        return;
+      }
       toast.success(`${created.name} is ready`);
       router.push(`/os/c/${created.slug}`);
       // The agent's first run streams into the workspace's chat; navigation doesn't wait for it.
@@ -248,8 +263,9 @@ export default function OnboardingPage() {
           </div>
 
           <p className="-mt-1 text-[11.5px] leading-relaxed text-[var(--cf-text-50)]">
-            Billing is simulated for now: no card is charged, and the plan’s usage credit is added to the
-            company’s Wallet once.
+            Plans are billed monthly. When card payments are on, Stripe checkout opens right after you launch,
+            and the plan’s usage credit is added to the company’s Wallet each time the plan is paid. Change or
+            cancel the plan any time from Wallet.
           </p>
 
           {formError && (
