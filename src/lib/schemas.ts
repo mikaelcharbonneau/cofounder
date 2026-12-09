@@ -70,6 +70,10 @@ export const mailThreadSchema = z.object({
         time: label,
         body: long,
         outgoing: z.boolean().optional(),
+        status: z
+          .enum(["awaiting_approval", "sending", "sent", "delivered", "delayed", "bounced", "complained", "failed", "simulated"])
+          .optional(),
+        statusNote: short.optional(),
       })
     )
     .max(500),

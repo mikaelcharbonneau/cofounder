@@ -43,6 +43,21 @@ interface CofounderStoreContextValue {
   sendAgentPrompt: (companyId: string, prompt: string, onOpenApp?: (app: AppViewId) => void) => Promise<void>;
   resolveApproval: (companyId: string, approvalId: string, approved: boolean) => Promise<void>;
   topUpCredits: (companyId: string, amountCents: number) => Promise<void>;
+  /** Send an email through the company mailbox. Returns null (after a toast) if it wasn't sent. */
+  sendMail: (companyId: string, input: SendMailInput) => Promise<SendMailResult | null>;
+  /** Fetch a company again (new mail, delivery updates). Skipped while local edits are still saving. */
+  refreshCompany: (companyId: string) => Promise<void>;
+}
+
+export type SendMailInput =
+  | { mode: "new"; to: string; subject: string; body: string }
+  | { mode: "reply"; threadId: string; body: string }
+  | { mode: "draft"; threadId: string };
+
+export interface SendMailResult {
+  threadId: string;
+  /** True when no mail provider is configured: the email was recorded but not delivered. */
+  simulated: boolean;
 }
 
 const CofounderStoreContext = createContext<CofounderStoreContextValue | null>(null);
@@ -342,9 +357,57 @@ export function CofounderProvider({ children }: { children: React.ReactNode }) {
         replaceCompany(company);
       } catch (error) {
         toast.error(errorText(error));
+        // An approved email the provider refused is marked failed on the server: show that.
+        if (error instanceof ApiError && error.status === 502) {
+          await api<{ company: CompanyWorkspace }>(`/api/companies/${companyId}`)
+            .then(({ company }) => replaceCompany(company))
+            .catch(() => {});
+        }
       }
     },
     [replaceCompany]
+  );
+
+  const refreshCompany = useCallback(
+    async (companyId: string) => {
+      const queue = saveQueues.current.get(companyId);
+      if (queue && queue.pending > 0) return; // A save is in flight; replaceCompany would refetch anyway.
+      try {
+        const { company } = await api<{ company: CompanyWorkspace }>(`/api/companies/${companyId}`);
+        const again = saveQueues.current.get(companyId);
+        // An edit started while we were fetching: keep it on screen and let the next refresh catch up.
+        if (again && again.pending > 0) return;
+        setCompanies(companiesRef.current.map((c) => (c.id === company.id ? company : c)));
+      } catch {
+        // Offline or signed out: keep what's on screen.
+      }
+    },
+    [setCompanies]
+  );
+
+  const sendMail = useCallback(
+    async (companyId: string, input: SendMailInput): Promise<SendMailResult | null> => {
+      try {
+        // Edits saved locally (such as a just-saved draft) must reach the server before it sends.
+        await saveQueues.current.get(companyId)?.chain;
+        const { company, threadId, simulated } = await api<{
+          company: CompanyWorkspace;
+          threadId: string;
+          simulated: boolean;
+        }>(`/api/companies/${companyId}/mail/send`, {
+          method: "POST",
+          body: JSON.stringify({ ...input, timeZone: timeZone() }),
+        });
+        replaceCompany(company);
+        return { threadId, simulated };
+      } catch (error) {
+        toast.error(errorText(error));
+        // The provider refused: the server marked the message as failed, so show that.
+        if (error instanceof ApiError && error.status === 502) await refreshCompany(companyId);
+        return null;
+      }
+    },
+    [refreshCompany, replaceCompany]
   );
 
   const topUpCredits = useCallback(
@@ -391,6 +454,8 @@ export function CofounderProvider({ children }: { children: React.ReactNode }) {
         sendAgentPrompt,
         resolveApproval,
         topUpCredits,
+        sendMail,
+        refreshCompany,
       }}
     >
       {children}

@@ -14,14 +14,15 @@ const QUICK_SUGGESTIONS = [
 ];
 
 /**
- * Approving records the step in the app, but phase 1 has no mail, social, ad
- * or domain provider connected, so nothing is actually sent, posted or bought.
+ * Approving records the step in the app. Email is really sent once the server
+ * has a mail provider (see SENT_EMAIL_COPY); social, ad and domain providers
+ * are not connected yet, so those steps are recorded but not carried out.
  */
 const APPROVAL_COPY: Record<ApprovalCard["kind"], { approve: string; approved: string; declined: string }> = {
   send_email: {
     approve: "Approve (simulated send)",
     approved: "Approved: marked as sent (simulated, no email left the app)",
-    declined: "Declined: the draft stays in Mail",
+    declined: "Declined: nothing was sent",
   },
   publish_social_post: {
     approve: "Approve (simulated post)",
@@ -38,6 +39,13 @@ const APPROVAL_COPY: Record<ApprovalCard["kind"], { approve: string; approved: s
     approved: "Approved: recorded (simulated, nothing was bought)",
     declined: "Declined: not registered",
   },
+};
+
+/** send_email copy when the company mailbox is connected and approving really sends. */
+const SENT_EMAIL_COPY = {
+  approve: "Approve & send",
+  approved: "Approved: sent from your mailbox",
+  declined: "Declined: nothing was sent",
 };
 
 export function ChatPanel({
@@ -252,7 +260,10 @@ export function ChatPanel({
 
                 {/* Human-in-the-loop approval cards */}
                 {turn.approvals?.map((approval) => {
-                  const copy = APPROVAL_COPY[approval.kind];
+                  const copy =
+                    approval.kind === "send_email" && company.mailbox?.connected
+                      ? SENT_EMAIL_COPY
+                      : APPROVAL_COPY[approval.kind];
                   const busy = !!busyApprovals[approval.id];
                   return (
                     <div

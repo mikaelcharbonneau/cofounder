@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Inbox,
   Send,
@@ -13,14 +13,49 @@ import {
   Paperclip,
   PanelLeft,
 } from "lucide-react";
-import { CompanyWorkspace, MailThread } from "../../../lib/types";
+import { CompanyWorkspace, MailDeliveryStatus, MailMessage, MailThread } from "../../../lib/types";
 import { useCofounderStore } from "../../../lib/store";
 import { toast } from "sonner";
 
 type FolderFilter = "Inbox" | "Sent" | "Drafts" | "All mail";
 
+const POLL_MS = 30_000;
+
+const STATUS_CHIPS: Record<MailDeliveryStatus, { label: string; className: string }> = {
+  awaiting_approval: { label: "Awaiting approval", className: "bg-[#fff4d6] text-[#8a5a00] border-[#f0d58a] dark:bg-[#3a2e10] dark:text-[#f3cf75] dark:border-[#5c4a1c]" },
+  sending: { label: "Sending…", className: "bg-[var(--cf-well)] text-[var(--cf-text-70)] border-[var(--cf-border-subtle)]" },
+  sent: { label: "Sent", className: "bg-[var(--cf-well)] text-[var(--cf-text-70)] border-[var(--cf-border-subtle)]" },
+  delivered: { label: "Delivered", className: "bg-[#e3f6e8] text-[#1f7a3a] border-[#b9e4c5] dark:bg-[#123620] dark:text-[#7fd69a] dark:border-[#1f5a33]" },
+  delayed: { label: "Delayed", className: "bg-[#fff4d6] text-[#8a5a00] border-[#f0d58a] dark:bg-[#3a2e10] dark:text-[#f3cf75] dark:border-[#5c4a1c]" },
+  bounced: { label: "Bounced", className: "bg-[#fde8e8] text-[#b42318] border-[#f5c2c0] dark:bg-[#3d1515] dark:text-[#f19c97] dark:border-[#5e2222]" },
+  complained: { label: "Marked as spam", className: "bg-[#fde8e8] text-[#b42318] border-[#f5c2c0] dark:bg-[#3d1515] dark:text-[#f19c97] dark:border-[#5e2222]" },
+  failed: { label: "Failed", className: "bg-[#fde8e8] text-[#b42318] border-[#f5c2c0] dark:bg-[#3d1515] dark:text-[#f19c97] dark:border-[#5e2222]" },
+  simulated: { label: "Not sent (simulated)", className: "bg-[var(--cf-well)] text-[var(--cf-text-50)] border-[var(--cf-border-subtle)]" },
+};
+
+function StatusChip({ message }: { message: MailMessage }) {
+  if (!message.outgoing || !message.status) return null;
+  const chip = STATUS_CHIPS[message.status];
+  if (!chip) return null;
+  return (
+    <span
+      title={message.statusNote || undefined}
+      className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9.5px] font-medium ${chip.className}`}
+    >
+      {chip.label}
+    </span>
+  );
+}
+
+function lastOutgoing(thread: MailThread): MailMessage | undefined {
+  for (let i = thread.messages.length - 1; i >= 0; i--) {
+    if (thread.messages[i].outgoing) return thread.messages[i];
+  }
+  return undefined;
+}
+
 export function MailApp({ company }: { company: CompanyWorkspace }) {
-  const { updateCompany } = useCofounderStore();
+  const { updateCompany, sendMail, refreshCompany } = useCofounderStore();
   const [folder, setFolder] = useState<FolderFilter>("Inbox");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(company.mail[0]?.id ?? null);
@@ -33,8 +68,30 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [replyText, setReplyText] = useState("");
+  const [sending, setSending] = useState(false);
 
-  const mailboxAddress = company.domain ? `hello@${company.domain}` : "no mailbox yet";
+  const mailConnected = company.mailbox?.connected === true;
+  const mailboxAddress = company.mailbox?.address ?? "Mail isn't connected yet";
+
+  const refresh = useCallback(() => refreshCompany(company.id), [refreshCompany, company.id]);
+
+  // New mail and delivery updates arrive on the server; check for them while the app is open.
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    const timer = window.setInterval(tick, POLL_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [refresh]);
+
+  const sentToast = (to: string, simulated: boolean) => {
+    if (simulated) toast.success(`Saved, but not emailed to ${to}: mail isn't connected yet`);
+    else toast.success(`Sent to ${to}`);
+  };
 
   const filtered = company.mail.filter((m) => {
     const folderMatch = folder === "All mail" || m.folder === folder;
@@ -60,19 +117,18 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
     }
   };
 
-  const handleSendCompose = (e: React.FormEvent, asDraft = false) => {
+  const handleSaveDraft = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!toEmail.trim() && !asDraft) return;
     const nowTime = new Date().toLocaleTimeString("en-US", {
       hour: "numeric",
       minute: "2-digit",
     });
     const newThread: MailThread = {
       id: `mail-${Date.now()}`,
-      folder: asDraft ? "Drafts" : "Sent",
+      folder: "Drafts",
       sender: toEmail.trim() || "Untitled recipient",
-      senderEmail: toEmail.trim() || "recipient@example.com",
-      senderBadge: asDraft ? "Draft" : "Sent",
+      senderEmail: toEmail.trim(),
+      senderBadge: "Draft",
       subject: subject.trim() || "(No subject)",
       excerpt: body.trim().slice(0, 110) || "Empty message",
       time: nowTime,
@@ -80,8 +136,8 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
       messages: [
         {
           id: `msg-${Date.now()}`,
-          author: `${company.name} (${mailboxAddress})`,
-          authorEmail: mailboxAddress,
+          author: company.name,
+          authorEmail: company.mailbox?.address ?? "",
           time: nowTime,
           outgoing: true,
           body: body.trim(),
@@ -95,49 +151,67 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
     }));
 
     setComposing(false);
-    setFolder(asDraft ? "Drafts" : "Sent");
+    setFolder("Drafts");
     setSelectedId(newThread.id);
     setToEmail("");
     setSubject("");
     setBody("");
-    toast.success(asDraft ? "Saved to Drafts" : "Saved to Sent (simulated: no mail provider is connected yet)");
+    toast.success("Saved to Drafts");
   };
 
-  const handleSendReply = (e: React.FormEvent) => {
+  const handleSendCompose = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeThread || !replyText.trim()) return;
-    const nowTime = new Date().toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
+    const to = toEmail.trim();
+    if (!to || sending) return;
+    setSending(true);
+    const result = await sendMail(company.id, {
+      mode: "new",
+      to,
+      subject: subject.trim() || "(No subject)",
+      body: body.trim(),
     });
-    updateCompany(company.id, (c) => ({
-      ...c,
-      mail: c.mail.map((m) =>
-        m.id === activeThread.id
-          ? {
-              ...m,
-              folder: m.folder === "Drafts" ? "Sent" : m.folder,
-              senderBadge: "Replied",
-              time: nowTime,
-              excerpt: replyText.trim().slice(0, 100),
-              messages: [
-                ...m.messages,
-                {
-                  id: `reply-${Date.now()}`,
-                  author: `${company.founderName} (${mailboxAddress})`,
-                  authorEmail: mailboxAddress,
-                  time: nowTime,
-                  outgoing: true,
-                  body: replyText.trim(),
-                },
-              ],
-            }
-          : m
-      ),
-    }));
-    setReplyText("");
-    toast.success(`Reply saved to the thread (simulated: nothing was emailed to ${activeThread.sender})`);
+    setSending(false);
+    if (!result) return;
+    setComposing(false);
+    setFolder("Sent");
+    setSelectedId(result.threadId);
+    setToEmail("");
+    setSubject("");
+    setBody("");
+    sentToast(to, result.simulated);
   };
+
+  const handleSendReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeThread || !replyText.trim() || sending) return;
+    const thread = activeThread;
+    setSending(true);
+    const result = await sendMail(company.id, { mode: "reply", threadId: thread.id, body: replyText.trim() });
+    setSending(false);
+    if (!result) return;
+    setReplyText("");
+    sentToast(thread.senderEmail || thread.sender, result.simulated);
+  };
+
+  const handleSendDraft = async () => {
+    if (!activeThread || sending) return;
+    const thread = activeThread;
+    setSending(true);
+    const result = await sendMail(company.id, { mode: "draft", threadId: thread.id });
+    setSending(false);
+    if (!result) return;
+    if (thread.folder === "Drafts") setFolder("Sent");
+    setSelectedId(result.threadId);
+    sentToast(thread.senderEmail || thread.sender, result.simulated);
+  };
+
+  const draftNeedsApproval =
+    activeThread?.folder === "Drafts" && lastOutgoing(activeThread)?.status === "awaiting_approval";
+  // A reply in an existing thread that the agent drafted, or that failed to send.
+  const pendingReply =
+    activeThread && activeThread.folder !== "Drafts" ? lastOutgoing(activeThread) : undefined;
+  const pendingReplyAction =
+    pendingReply?.status === "awaiting_approval" ? "Approve & send" : pendingReply?.status === "failed" ? "Try again" : null;
 
   const folders: { label: FolderFilter; icon: React.ReactNode; count?: number }[] = [
     {
@@ -170,7 +244,11 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/app-rail/rail-mail.svg" alt="" className="size-5" />
           <h2 className="text-[14px] font-semibold text-[var(--cf-text)]">Mail</h2>
-          <span className="hidden sm:inline-flex rounded-full bg-[var(--cf-well)] px-2 py-0.5 text-[11px] font-mono-cf text-[var(--cf-text-70)]">
+          <span
+            className={`hidden sm:inline-flex rounded-full bg-[var(--cf-well)] px-2 py-0.5 text-[11px] text-[var(--cf-text-70)] ${
+              mailConnected ? "font-mono-cf" : ""
+            }`}
+          >
             {mailboxAddress}
           </span>
         </div>
@@ -254,9 +332,9 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
             </div>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                await refresh();
                 setRefreshed(true);
-                toast.success("Mailbox is up to date");
                 setTimeout(() => setRefreshed(false), 2000);
               }}
               className="cf-glass-btn flex size-7 items-center justify-center rounded-[7px]"
@@ -265,6 +343,12 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
               {refreshed ? <Check className="size-3.5 text-[#2e9a4a]" /> : <RefreshCw className="size-3.5" />}
             </button>
           </div>
+
+          {!mailConnected && (
+            <p className="border-b border-[var(--cf-border-subtle)] bg-[var(--cf-surface-2)] px-3.5 py-2 text-[11px] leading-snug text-[var(--cf-text-50)]">
+              Mail isn&apos;t connected yet, so emails are saved here but not delivered, and no new mail arrives.
+            </p>
+          )}
 
           <ul className="cf-scroll flex-1 divide-y divide-[var(--cf-border-subtle)] overflow-y-auto">
             {filtered.map((thread) => {
@@ -324,12 +408,12 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
         <article className="hidden md:flex flex-1 flex-col bg-[var(--cf-raised)] overflow-hidden">
           {composing ? (
             <form
-              onSubmit={(e) => handleSendCompose(e, false)}
+              onSubmit={handleSendCompose}
               className="flex flex-1 flex-col p-6 space-y-4 overflow-y-auto"
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-[16px] font-semibold text-[var(--cf-text)]">
-                  New Email from {mailboxAddress}
+                  {mailConnected ? `New Email from ${mailboxAddress}` : "New Email"}
                 </h3>
                 <button
                   type="button"
@@ -376,16 +460,18 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={(e) => handleSendCompose(e, true)}
-                  className="cf-glass-btn rounded-[8px] px-3.5 py-1.5 text-[12.5px] font-medium"
+                  onClick={handleSaveDraft}
+                  disabled={sending}
+                  className="cf-glass-btn rounded-[8px] px-3.5 py-1.5 text-[12.5px] font-medium disabled:opacity-40"
                 >
                   Save draft
                 </button>
                 <button
                   type="submit"
-                  className="rounded-[8px] bg-[#202020] dark:bg-white px-4 py-1.5 text-[12.5px] font-medium text-white dark:text-[#202020] hover:opacity-90"
+                  disabled={sending}
+                  className="rounded-[8px] bg-[#202020] dark:bg-white px-4 py-1.5 text-[12.5px] font-medium text-white dark:text-[#202020] hover:opacity-90 disabled:opacity-40"
                 >
-                  Send email
+                  {sending ? "Sending…" : mailConnected ? "Send email" : "Send email (simulated)"}
                 </button>
               </div>
             </form>
@@ -418,14 +504,20 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
                         : "border-[#1c6fd9]/20 bg-[#dcecff]/20"
                     }`}
                   >
-                    <div className="flex items-center justify-between text-[12px]">
-                      <span className="font-semibold text-[var(--cf-text)]">
-                        {msg.author}
+                    <div className="flex items-center justify-between gap-2 text-[12px]">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate font-semibold text-[var(--cf-text)]">
+                          {msg.author}
+                        </span>
+                        <StatusChip message={msg} />
                       </span>
-                      <time className="text-[11px] text-[var(--cf-text-50)]">
+                      <time className="shrink-0 text-[11px] text-[var(--cf-text-50)]">
                         {msg.time}
                       </time>
                     </div>
+                    {msg.statusNote && (msg.status === "bounced" || msg.status === "failed" || msg.status === "complained") && (
+                      <p className="mt-1 text-[11px] text-[#b42318] dark:text-[#f19c97]">{msg.statusNote}</p>
+                    )}
                     <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-[var(--cf-text-90)]">
                       {msg.body}
                     </p>
@@ -433,26 +525,66 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
                 ))}
               </div>
 
-              <form
-                onSubmit={handleSendReply}
-                className="border-t border-[var(--cf-border-subtle)] bg-[var(--cf-surface)] p-4 flex items-end gap-2.5"
-              >
-                <textarea
-                  rows={2}
-                  value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
-                  placeholder={`Reply to ${activeThread.sender}…`}
-                  className="flex-1 resize-none rounded-[9px] border border-[var(--cf-border)] bg-[var(--cf-raised)] px-3 py-2 text-[12.5px] text-[var(--cf-text)] focus:outline-none focus:ring-1 focus:ring-[var(--cf-ring)]"
-                />
-                <button
-                  type="submit"
-                  disabled={!replyText.trim()}
-                  className="inline-flex items-center gap-1.5 rounded-[9px] bg-[#202020] dark:bg-white px-4 py-2 text-[12.5px] font-medium text-white dark:text-[#202020] disabled:opacity-40"
+              {activeThread.folder === "Drafts" ? (
+                <div className="border-t border-[var(--cf-border-subtle)] bg-[var(--cf-surface)] p-4 flex items-center justify-between gap-2.5">
+                  <p className="text-[12px] text-[var(--cf-text-50)]">
+                    {draftNeedsApproval
+                      ? `Your agent drafted this. It goes to ${activeThread.senderEmail || activeThread.sender} only when you approve it.`
+                      : `To ${activeThread.senderEmail || activeThread.sender}`}
+                    {!mailConnected && " Mail isn't connected yet, so it will be saved, not delivered."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleSendDraft}
+                    disabled={sending}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-[9px] bg-[#202020] dark:bg-white px-4 py-2 text-[12.5px] font-medium text-white dark:text-[#202020] disabled:opacity-40"
+                  >
+                    <Send className="size-3.5" />
+                    <span>{sending ? "Sending…" : draftNeedsApproval ? "Approve & send" : "Send draft"}</span>
+                  </button>
+                </div>
+              ) : (
+                <>
+                {pendingReplyAction && (
+                  <div className="border-t border-[var(--cf-border-subtle)] bg-[var(--cf-surface-2)] px-4 py-2.5 flex items-center justify-between gap-2.5">
+                    <p className="text-[12px] text-[var(--cf-text-50)]">
+                      {pendingReply?.status === "awaiting_approval"
+                        ? `Your agent drafted a reply. It goes to ${activeThread.senderEmail || activeThread.sender} only when you approve it.`
+                        : "Your last reply wasn't sent."}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleSendDraft}
+                      disabled={sending}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-[9px] bg-[#202020] dark:bg-white px-3.5 py-1.5 text-[12px] font-medium text-white dark:text-[#202020] disabled:opacity-40"
+                    >
+                      <Send className="size-3.5" />
+                      <span>{sending ? "Sending…" : pendingReplyAction}</span>
+                    </button>
+                  </div>
+                )}
+                <form
+                  onSubmit={handleSendReply}
+                  className="border-t border-[var(--cf-border-subtle)] bg-[var(--cf-surface)] p-4 flex items-end gap-2.5"
                 >
-                  <Send className="size-3.5" />
-                  <span>{activeThread.folder === "Drafts" ? "Send Draft" : "Reply"}</span>
-                </button>
-              </form>
+                  <textarea
+                    rows={2}
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    placeholder={`Reply to ${activeThread.sender}…`}
+                    className="flex-1 resize-none rounded-[9px] border border-[var(--cf-border)] bg-[var(--cf-raised)] px-3 py-2 text-[12.5px] text-[var(--cf-text)] focus:outline-none focus:ring-1 focus:ring-[var(--cf-ring)]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!replyText.trim() || sending}
+                    className="inline-flex items-center gap-1.5 rounded-[9px] bg-[#202020] dark:bg-white px-4 py-2 text-[12.5px] font-medium text-white dark:text-[#202020] disabled:opacity-40"
+                  >
+                    <Send className="size-3.5" />
+                    <span>{sending ? "Sending…" : "Reply"}</span>
+                  </button>
+                </form>
+                </>
+              )}
             </div>
           ) : (
             <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--cf-text-50)]">
