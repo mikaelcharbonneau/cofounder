@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { CalendarDays, Map } from "lucide-react";
+import { Map } from "lucide-react";
 import { AppViewId, COFOUNDER_APPS, CompanyWorkspace, RAIL_APP_ORDER } from "../../lib/types";
 
 export function AppRail({

@@ -2,16 +2,40 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Copy, Check, Key, Terminal, Server } from "lucide-react";
+import { ArrowLeft, Copy, Check, Key, Server } from "lucide-react";
 import { useCofounderStore } from "../../../lib/store";
 import { toast } from "sonner";
 
 export default function DeveloperPage() {
   const router = useRouter();
-  const { activeCompany } = useCofounderStore();
+  const { hydrated, activeCompany } = useCofounderStore();
   const [apiKey, setApiKey] = useState("cfk_live_98f2a4c71d0e4b918a23f601d9e8b412");
   const [copied, setCopied] = useState<string | null>(null);
   const [tab, setTab] = useState<"claude" | "cursor" | "cli">("claude");
+
+  if (!hydrated) {
+    return <main className="min-h-dvh bg-[var(--cf-surface)]" />;
+  }
+
+  if (!activeCompany) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-[var(--cf-surface)] px-4 text-[var(--cf-text)]">
+        <div className="cf-card w-full max-w-md rounded-[16px] p-6 text-center">
+          <h1 className="text-[17px] font-semibold">No company yet</h1>
+          <p className="mt-1 text-[13.5px] text-[var(--cf-text-70)]">
+            MCP and API access is set up per company. Start one first.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push("/os/onboarding")}
+            className="cf-primary-pill mt-4 inline-flex h-10 items-center rounded-full px-5 text-[13.5px] font-medium text-white"
+          >
+            Start a company
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   const copyText = (id: string, text: string) => {
     navigator.clipboard?.writeText(text);
@@ -63,13 +87,18 @@ cofounder invoke company.billing.show`;
           </span>
         </div>
 
+        <p className="rounded-[10px] border border-[#e9a82e]/40 bg-[#fffaf0] px-4 py-2.5 text-[12.5px] text-[#7a5200] dark:bg-[#2a2418] dark:text-[#f2b52b]">
+          Preview: the MCP server, API keys and CLI aren’t available yet. Nothing on this page is connected.
+        </p>
+
         <div>
           <h1 className="text-[26px] font-semibold tracking-tight">
             Use Cofounder from any AI agent (MCP & CLI)
           </h1>
           <p className="mt-1 text-[14px] text-[var(--cf-text-70)]">
             Connect Claude Code, Cursor, ChatGPT, or the Cofounder CLI directly to{" "}
-            <strong>{activeCompany.name}</strong> ({activeCompany.domain}).
+            <strong>{activeCompany.name}</strong>
+            {activeCompany.domain ? ` (${activeCompany.domain})` : ""}.
           </p>
         </div>
 

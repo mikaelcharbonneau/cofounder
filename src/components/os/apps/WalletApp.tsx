@@ -4,10 +4,18 @@ import React, { useState } from "react";
 import { Download, ChevronRight, ChevronLeft, Plus, CreditCard, Check } from "lucide-react";
 import { CompanyWorkspace } from "../../../lib/types";
 import { useCofounderStore } from "../../../lib/store";
+import { PLANS } from "../../../lib/plans";
 import { toast } from "sonner";
 
+const planDollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+
+function planLabel(plan: CompanyWorkspace["plan"]) {
+  const terms = PLANS[plan];
+  return `${planDollars(terms.priceCents)}/mo, includes ${planDollars(terms.includedCreditCents)} credit`;
+}
+
 export function WalletApp({ company }: { company: CompanyWorkspace }) {
-  const { updateCompany } = useCofounderStore();
+  const { updateCompany, topUpCredits } = useCofounderStore();
   const [view, setView] = useState<"overview" | "purchases">("overview");
   const [topUpAmount, setTopUpAmount] = useState<number>(50);
   const [charging, setCharging] = useState(false);
@@ -20,16 +28,25 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
   const formatMoney = (cents: number) =>
     new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
 
+  // Credits are server-owned: the top-up endpoint adds them (simulated until real billing).
   const handleTopUp = async () => {
+    if (charging) return;
     setCharging(true);
-    await new Promise((r) => setTimeout(r, 500));
+    try {
+      await topUpCredits(company.id, topUpAmount * 100);
+      toast.success(`Added $${topUpAmount}.00 of credit to ${company.name} (simulated, no card charged)`);
+    } catch (error) {
+      toast.error(`Couldn't add credit: ${error instanceof Error ? error.message : "unknown error"}`);
+    } finally {
+      setCharging(false);
+    }
+  };
+
+  const changeBudget = (deltaCents: number) =>
     updateCompany(company.id, (c) => ({
       ...c,
-      creditsCents: c.creditsCents + topUpAmount * 100,
+      monthlyBudgetCents: Math.min(100_000_000, Math.max(0, c.monthlyBudgetCents + deltaCents)),
     }));
-    setCharging(false);
-    toast.success(`Added $${topUpAmount}.00 to ${company.name} Wallet`);
-  };
 
   const handleExportCsv = () => {
     const csv =
@@ -61,8 +78,8 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
             <ChevronLeft className="size-4" />
             <span>Wallet</span>
           </button>
-          <span className="rounded-full bg-[#2e9a4a]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#2e9a4a]">
-            Stripe connected
+          <span className="rounded-full bg-[var(--cf-well)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--cf-text-50)]">
+            Payments provider not connected yet
           </span>
         </header>
 
@@ -71,7 +88,7 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
             <div>
               <h2 className="text-[19px] font-semibold text-[var(--cf-text)]">Recent sales</h2>
               <p className="text-[12.5px] text-[var(--cf-text-50)]">
-                Customer orders and Stripe payments for {company.domain}
+                Customer orders recorded for {company.name}
               </p>
             </div>
             <button
@@ -152,7 +169,7 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
           <img src="/app-rail/rail-wallet.svg" alt="" className="size-5" />
           <h2 className="text-[14px] font-semibold text-[var(--cf-text)]">Wallet</h2>
           <span className="rounded-full bg-[var(--cf-well)] px-2 py-0.5 text-[11px] font-medium text-[var(--cf-text-70)]">
-            {company.plan} Plan ({company.plan === "Scale" ? "$200/mo" : "$20/mo"})
+            {company.plan} plan ({planLabel(company.plan)})
           </span>
         </div>
 
@@ -161,11 +178,12 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
           onClick={() => {
             const nextPlan = company.plan === "Scale" ? "Starter" : "Scale";
             updateCompany(company.id, (c) => ({ ...c, plan: nextPlan }));
-            toast.success(`Switched ${company.name} to ${nextPlan} plan`);
+            toast.success(`Switched ${company.name} to the ${nextPlan} plan (billing is simulated: nothing charged)`);
           }}
           className="cf-glass-btn rounded-full px-3 py-1 text-[11.5px] font-medium"
         >
-          Switch to {company.plan === "Scale" ? "Starter ($20/mo)" : "Scale ($200/mo)"}
+          Switch to {company.plan === "Scale" ? "Starter" : "Scale"} (
+          {planDollars(PLANS[company.plan === "Scale" ? "Starter" : "Scale"].priceCents)}/mo)
         </button>
       </header>
 
@@ -232,8 +250,11 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
                   className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[9px] bg-[#202020] dark:bg-white text-[12.5px] font-medium text-white dark:text-[#202020] hover:opacity-90 disabled:opacity-50"
                 >
                   <Plus className="size-3.5" />
-                  <span>{charging ? "Adding credits…" : `Add $${topUpAmount}.00 credits`}</span>
+                  <span>{charging ? "Adding credit…" : `Add $${topUpAmount}.00 credit`}</span>
                 </button>
+                <p className="text-center text-[11px] text-[var(--cf-text-50)]">
+                  Add credit (simulated, no card charged)
+                </p>
               </div>
             </div>
           </div>
@@ -250,10 +271,10 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
               </span>
               <div>
                 <div className="text-[13.5px] font-semibold text-[var(--cf-text)]">
-                  Customer Purchases & Stripe Sales ({company.sales.length})
+                  Customer purchases ({company.sales.length})
                 </div>
                 <div className="text-[12px] text-[var(--cf-text-50)]">
-                  View recent orders, Stripe receipts, and export CSV
+                  View recent orders and export them as CSV
                 </div>
               </div>
             </div>
@@ -292,12 +313,29 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
               </ul>
 
               <div className="border-t border-[var(--cf-border-subtle)] pt-3 space-y-1">
-                <div className="flex justify-between text-[12px]">
+                <div className="flex items-center justify-between gap-2 text-[12px]">
                   <span className="font-medium text-[var(--cf-text-80)]">
-                    Company budget guardrail
+                    Monthly budget guardrail
                   </span>
-                  <span className="font-mono-cf text-[var(--cf-text-70)]">
-                    {formatMoney(totalSpendCents)} of {formatMoney(company.monthlyBudgetCents)}
+                  <span className="inline-flex items-center gap-1 font-mono-cf text-[var(--cf-text-70)]">
+                    {formatMoney(totalSpendCents)} of
+                    <button
+                      type="button"
+                      aria-label="Lower monthly budget by $10"
+                      onClick={() => changeBudget(-1000)}
+                      className="px-1 text-[var(--cf-text-50)] hover:text-[var(--cf-text)]"
+                    >
+                      −
+                    </button>
+                    {formatMoney(company.monthlyBudgetCents)}
+                    <button
+                      type="button"
+                      aria-label="Raise monthly budget by $10"
+                      onClick={() => changeBudget(1000)}
+                      className="px-1 text-[var(--cf-text-50)] hover:text-[var(--cf-text)]"
+                    >
+                      +
+                    </button>
                   </span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--cf-well)]">
@@ -344,7 +382,7 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
                         ...c,
                         autoTopUp: {
                           ...c.autoTopUp,
-                          thresholdCents: Math.max(1000, c.autoTopUp.thresholdCents - 500),
+                          thresholdCents: Math.max(0, c.autoTopUp.thresholdCents - 500),
                         },
                       }))
                     }
@@ -378,7 +416,7 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
                         ...c,
                         autoTopUp: {
                           ...c.autoTopUp,
-                          amountCents: Math.max(1000, c.autoTopUp.amountCents - 1000),
+                          amountCents: Math.max(500, c.autoTopUp.amountCents - 500),
                         },
                       }))
                     }
@@ -394,7 +432,7 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
                         ...c,
                         autoTopUp: {
                           ...c.autoTopUp,
-                          amountCents: c.autoTopUp.amountCents + 1000,
+                          amountCents: c.autoTopUp.amountCents + 500,
                         },
                       }))
                     }
@@ -402,9 +440,13 @@ export function WalletApp({ company }: { company: CompanyWorkspace }) {
                   >
                     +
                   </button>
-                </span>{" "}
-                from Visa •••• 4242.
+                </span>
+                .
               </div>
+              <p className="text-[11px] leading-relaxed text-[var(--cf-text-50)]">
+                The rule is saved now and starts working once real billing is connected. Nothing is charged
+                automatically yet.
+              </p>
             </div>
           </div>
         </div>

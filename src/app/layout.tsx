@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { CofounderProvider } from "../lib/store";
 import { ThemeProvider } from "../lib/theme";
 import { Toaster } from "sonner";
 
@@ -21,10 +20,8 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className="antialiased selection:bg-[#dcecff] selection:text-[#173e66]">
         <ThemeProvider>
-          <CofounderProvider>
-            {children}
-            <Toaster position="bottom-right" richColors />
-          </CofounderProvider>
+          {children}
+          <Toaster position="bottom-right" richColors />
         </ThemeProvider>
       </body>
     </html>

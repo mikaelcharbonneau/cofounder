@@ -163,21 +163,27 @@ export function HomeApp({
   const revPct =
     company.metrics.revenuePrev7dTotal > 0
       ? ((revDelta / company.metrics.revenuePrev7dTotal) * 100).toFixed(1)
-      : "100.0";
+      : rev7dTotal > 0
+        ? "100.0"
+        : "0.0";
 
   const vis7dTotal = company.metrics.visitors7d.flat().reduce((a, b) => a + b, 0);
   const visDelta = vis7dTotal - company.metrics.visitorsPrev7dTotal;
   const visPct =
     company.metrics.visitorsPrev7dTotal > 0
       ? ((visDelta / company.metrics.visitorsPrev7dTotal) * 100).toFixed(1)
-      : "100.0";
+      : vis7dTotal > 0
+        ? "100.0"
+        : "0.0";
 
   const units30dTotal = company.metrics.units30d.reduce((a, b) => a + b, 0);
   const unitsDelta = units30dTotal - company.metrics.unitsPrev30dTotal;
   const unitsPct =
     company.metrics.unitsPrev30dTotal > 0
       ? ((unitsDelta / company.metrics.unitsPrev30dTotal) * 100).toFixed(1)
-      : "100.0";
+      : units30dTotal > 0
+        ? "100.0"
+        : "0.0";
 
   const stages: ("Idea stage" | "Initial stage" | "Identity stage" | "Growth stage")[] = [
     "Idea stage",

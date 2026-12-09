@@ -308,6 +308,22 @@ export interface AgentToolCall {
   status: "completed" | "running" | "approval_needed";
 }
 
+export type ApprovalKind =
+  | "send_email"
+  | "publish_social_post"
+  | "launch_ad_campaign"
+  | "register_domain";
+
+/** A step the agent prepared but will not take until a person approves it. */
+export interface ApprovalCard {
+  id: string;
+  kind: ApprovalKind;
+  title: string;
+  description: string;
+  status: "pending" | "approved" | "dismissed";
+  app: AppViewId;
+}
+
 export interface ChatTurn {
   id: string;
   role: "user" | "assistant";
@@ -316,13 +332,7 @@ export interface ChatTurn {
   explanation?: string;
   toolCalls?: AgentToolCall[];
   proofSummary?: string;
-  approvalCard?: {
-    id: string;
-    title: string;
-    description: string;
-    status: "pending" | "approved" | "dismissed";
-    app: AppViewId;
-  };
+  approvals?: ApprovalCard[];
 }
 
 export interface CompanyWorkspace {

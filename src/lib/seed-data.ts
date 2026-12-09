@@ -741,13 +741,16 @@ export const SEED_COMPANIES: CompanyWorkspace[] = [
             status: "completed",
           },
         ],
-        approvalCard: {
-          id: "app-deck-send",
-          title: "Send wholesale deck & Friday demo offer to 2 shops?",
-          description: "Sends wholesale-deck.slides ($260/board, 2 demo boards Friday 2 PM) to Pier 2 Skate and Brooklyn Skate Club from hello@hoverboard.co.",
-          status: "pending",
-          app: "inbox",
-        },
+        approvals: [
+          {
+            id: "app-deck-send",
+            kind: "send_email",
+            title: "Send wholesale deck & Friday demo offer to 2 shops?",
+            description: "Sends wholesale-deck.slides ($260/board, 2 demo boards Friday 2 PM) to Pier 2 Skate and Brooklyn Skate Club from hello@hoverboard.co.",
+            status: "pending",
+            app: "inbox",
+          },
+        ],
       },
     ],
   },

@@ -53,13 +53,14 @@ export function TasksApp({
 
   const selectedTask = company.tasks.find((t) => t.id === selectedId) || filtered[0] || null;
 
-  const cycleStatus = (task: CompanyTask) => {
+  const cycleStatus = (task: CompanyTask, explicit?: CompanyTask["status"]) => {
     const next: CompanyTask["status"] =
-      task.status === "Open"
+      explicit ??
+      (task.status === "Open"
         ? "In progress"
         : task.status === "In progress"
         ? "Done"
-        : "Open";
+        : "Open");
     updateCompany(company.id, (c) => ({
       ...c,
       tasks: c.tasks.map((t) =>
@@ -313,7 +314,7 @@ export function TasksApp({
                 </div>
                 <button
                   type="button"
-                  onClick={() => cycleStatus(selectedTask)}
+                  onClick={() => cycleStatus(selectedTask, selectedTask.status === "Done" ? "Open" : "Done")}
                   className="cf-glass-btn shrink-0 rounded-[8px] px-3 py-1.5 text-[12px] font-medium"
                 >
                   Mark {selectedTask.status === "Done" ? "Open" : "Done"}
