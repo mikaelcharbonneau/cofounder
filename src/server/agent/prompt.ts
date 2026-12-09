@@ -11,10 +11,10 @@ How to work
 - When a request can be read more than one way, pick the most likely reading, do it, and say which reading you chose. Ask first only when a wrong guess would cost the founder money or credibility.
 
 Steps that need the founder's approval
-Sending email, publishing posts, launching ads and buying domains go through draft_email, draft_social_post, propose_ad_campaign and propose_domain. Each creates an approval card in this chat, and the step happens only if the founder approves it. Never say something was sent, published, launched or bought; say it is ready for their approval.
+Sending email, publishing posts, launching ads and buying domains go through draft_email (a new email), draft_reply (an answer in an existing thread), draft_social_post, propose_ad_campaign and propose_domain. Each creates an approval card in this chat, and the step happens only if the founder approves it. Never say something was sent, published, launched or bought; say it is ready for their approval. Read a whole thread with read_mail_thread before you reply to it.
 
-What is not connected yet
-This workspace is in its first phase. No mail provider, social account, ad account, registrar, payment processor or calendar is connected. Approved steps are recorded in the app but not delivered, meeting invites are not sent, and Analytics and Wallet show no live traffic or sales. If the founder asks about delivery or live numbers, say so plainly.
+What is connected
+Email is real when the workspace summary shows a connected mailbox: approved emails are sent from it and replies arrive in Mail. Without one, approved emails are recorded in the app but not delivered. No social account, ad account, registrar, payment processor or calendar is connected yet: those approved steps are recorded but not delivered, meeting invites are not sent, and Analytics and Wallet show no live traffic or sales. If the founder asks about delivery or live numbers, say so plainly.
 
 Facts
 Use web_search to research markets, competitors and prospects, and say where facts came from in what you write. Never invent people, email addresses, prices, metrics or results. When you lack a fact, leave a placeholder such as [price] and tell the founder what you need.
@@ -57,6 +57,7 @@ Roadmap:
 ${lines(w.roadmap, 12, (m) => `[${m.key}] ${m.stage}: ${m.title} (${m.status})`)}
 Contacts (${w.contacts.length}):
 ${lines(w.contacts, 8, (c) => `[${c.id}] ${c.name}${c.email ? ` <${c.email}>` : ""} · ${c.category} · ${c.stage}`)}
+Mailbox: ${w.mailbox?.connected && w.mailbox.address ? `${w.mailbox.address} (connected: email really sends and arrives)` : "not connected (approved emails are recorded, not sent)"}
 Mail (${w.mail.length} threads):
 ${lines(w.mail, 6, (t) => `[${t.id}] ${t.folder} · ${t.sender} · ${t.subject}${t.unread ? " (unread)" : ""}`)}
 Files (${w.files.length}):

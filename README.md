@@ -14,7 +14,8 @@ Social and Ads, with a chat on the left that works across all of them.
 | Sign-in | Supabase Auth: email one-time code or magic link, Google / Apple / GitHub (each must be enabled in Supabase) |
 | Data | Postgres (Supabase). Every app's records are saved per company; edits sync as small patches |
 | Agent | Claude via the Anthropic API (`claude-opus-5-5` by default) with tools for every app, web search, and approval cards for anything that would leave the workspace |
-| Sending email, posting, ads, buying domains | **Simulated.** Approving marks the item done and says so; nothing leaves the app yet (phase 2) |
+| Email | **Real** once Resend is configured (see below): each company gets `<slug>@MAIL_DOMAIN`, approved emails and Mail app sends go out through Resend, and replies arrive by webhook into the right thread. Without it, sends are recorded and labelled simulated. The demo company never sends real mail |
+| Posting, ads, buying domains | **Simulated.** Approving marks the item done and says so; nothing leaves the app yet |
 | Money | **Stripe** (phase 3). Each company subscribes to Starter ($20/mo, includes $12 of agent credit) or Scale ($200/mo, includes $120) through Stripe Checkout; every paid month adds the included credit. Top-ups and auto-recharge buy more. Agent usage is metered at real token prices and deducted. Without Stripe keys, local development simulates billing |
 | Your own agents (phase 4) | API keys, OAuth connectors, an MCP server at `/mcp` and a REST API at `/api/v1`, so Claude, ChatGPT, Codex or Cursor can run the company. See below |
 
@@ -94,6 +95,37 @@ for f in supabase/migrations/*.sql; do psql -d cofounder_dev -f "$f"; done
 To try the agent without an Anthropic key, run the mock API and point the app
 at it: `npm run mock:anthropic`, then start the app with
 `ANTHROPIC_API_KEY=test ANTHROPIC_BASE_URL=http://127.0.0.1:4010`.
+
+## Email
+
+Mail goes through [Resend](https://resend.com). To turn it on:
+
+1. In Resend, add a domain for the app's mail (for example `mail.yourapp.com`),
+   add the DNS records it shows for sending (SPF, DKIM), and enable receiving,
+   which adds an MX record. Every address on that domain is then received.
+2. Create an API key with sending access and a webhook to
+   `https://<your-app>/api/mail/webhooks/resend` for `email.received`,
+   `email.sent`, `email.delivered`, `email.delivery_delayed`, `email.bounced`,
+   `email.complained` and `email.failed`.
+3. Set `RESEND_API_KEY` and `MAIL_DOMAIN` (see `.env.example`). Installing
+   Resend from the Vercel Marketplace sets `RESEND_API_KEY` for you. The
+   webhook's signing secret is read from Resend with the API key and cached;
+   set `RESEND_WEBHOOK_SECRET` only if you prefer to pin it.
+
+How it works (`src/server/mail/`):
+
+- Sending (`send.ts`) reserves the message, calls Resend with an idempotency
+  key, then records the result, so a retry after a timeout never sends twice
+  and no database lock is held during the call. A refusal marks the message
+  failed and keeps the approval pending, so it can be approved again.
+- Replies come back through a per-message `Reply-To` (`<slug>+<token>@domain`),
+  or else `In-Reply-To`/`References`, or else the same sender and subject.
+  Outgoing replies carry `In-Reply-To` so they thread in the recipient's app.
+- Delivery events update each message's status (sent, delivered, bounced…);
+  events arriving out of order never move a status back.
+- Browser edits to a thread are merged with what the server wrote meanwhile
+  (`merge.ts`), so a stale copy can't drop a received message.
+- At most `MAIL_DAILY_LIMIT` (default 100) emails per company per 24 hours.
 
 ## Use it from your own agent (phase 4)
 
@@ -250,7 +282,7 @@ Each database test file creates and drops its own `cofounder_test_*` database.
 
 ## Roadmap
 
-Phase 2: real mail, files, calendar and texts. Phase 3: Stripe billing (done)
+Phase 2: real mail (done), files, calendar and texts. Phase 3: Stripe billing (done)
 and payouts. Phase 4 (API keys, REST, MCP and OAuth for your own agents) is in;
 the rest of Settings follows. Phase 5: domains, social, ads and analytics
 integrations, routines.

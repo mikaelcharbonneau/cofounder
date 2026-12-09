@@ -1,22 +1,18 @@
 /**
  * Approving or declining a step the agent prepared.
  *
- * Phase 1 has no mail, social, ad or domain provider connected, so an approved
- * step is recorded in the app (and labelled as simulated) but not delivered.
+ * An approved email is sent through the mail provider (see mail/send.ts), or
+ * recorded as a simulated send when none is configured. Social, ad and domain
+ * providers are not connected yet, so those steps are recorded in the app
+ * (and labelled as simulated) but not delivered.
  */
-import type {
-  AdCampaign,
-  CompanyTask,
-  CrmRecord,
-  MailThread,
-  ManagedDomain,
-  SocialPost,
-} from "../lib/types";
+import type { AdCampaign, CompanyTask, ManagedDomain, SocialPost } from "../lib/types";
 import type { CollectionKey } from "../lib/schemas";
-import { clockLabel, todayLabel } from "../lib/time";
+import { todayLabel } from "../lib/time";
 import { COLLECTIONS, type CollectionDef } from "./collections";
 import type { Sql, Db } from "./db";
 import { HttpError } from "./errors";
+import { deliverThreadMessage, lockThread, saveThread } from "./mail/send";
 import { isUuid, upsertCollectionItems } from "./workspace";
 
 async function getItem<T>(db: Db, companyId: string, key: CollectionKey, id: string): Promise<T | null> {
@@ -33,6 +29,44 @@ export async function resolveApproval(
   const now = input.now ?? new Date();
   if (!isUuid(approvalId)) throw new HttpError(404, "Approval not found.");
 
+  const [peek] = await sql`select kind, status, payload from approvals where id = ${approvalId} and company_id = ${companyId}`;
+  if (!peek) throw new HttpError(404, "Approval not found.");
+  if (peek.status !== "pending") throw new HttpError(409, "This step was already decided.");
+  if (peek.kind === "send_email" && approve) {
+    const payload = (peek.payload ?? {}) as Record<string, string | null | undefined>;
+    const [thread] = payload.threadId
+      ? await sql`select id from mail_threads where company_id = ${companyId} and id = ${payload.threadId}`
+      : [];
+    // A draft that was deleted has nothing left to send: the approval just closes.
+    if (thread) {
+      await deliverThreadMessage(sql, {
+        companyId,
+        threadId: String(payload.threadId),
+        messageId: payload.messageId ?? undefined,
+        approvalId,
+        userId,
+        timeZone,
+        now,
+        contactId: payload.contactId ?? null,
+        contactLabel: (subject, simulated) =>
+          simulated ? `Email “${subject}” approved (simulated send)` : `Email “${subject}” sent (approved in chat)`,
+        onSent: async (tx, sent) => {
+          await closeApproval(tx, {
+            companyId,
+            approvalId,
+            approve: true,
+            userId,
+            time: todayLabel(now, timeZone),
+            proof: sent.simulated
+              ? "Approved in chat (simulated: no mail provider connected yet)."
+              : `Approved in chat and sent from ${sent.from} to ${sent.to}.`,
+          });
+        },
+      });
+      return;
+    }
+  }
+
   await sql.begin(async (tx) => {
     const [approval] = await tx`
       select * from approvals where id = ${approvalId} and company_id = ${companyId} for update
@@ -45,35 +79,23 @@ export async function resolveApproval(
 
     switch (approval.kind) {
       case "send_email": {
-        const thread = payload.threadId ? await getItem<MailThread>(tx, companyId, "mail", payload.threadId) : null;
-        if (thread && approve) {
-          await upsertCollectionItems(tx, companyId, "mail", [
-            { ...thread, folder: "Sent", senderBadge: "Simulated send", time: clockLabel(now, timeZone) },
-          ]);
-          const contactId =
-            payload.contactId ??
-            (thread.senderEmail
-              ? (
-                  await tx`
-                    select id from contacts
-                    where company_id = ${companyId} and lower(email) = ${thread.senderEmail.toLowerCase()}
-                    order by sort_at desc, id
-                    limit 1
-                  `
-                )[0]?.id
-              : null);
-          const contact = contactId ? await getItem<CrmRecord>(tx, companyId, "contacts", String(contactId)) : null;
-          if (contact) {
-            await upsertCollectionItems(tx, companyId, "contacts", [
-              {
-                ...contact,
-                stage: contact.stage === "New" ? "Contacted" : contact.stage,
-                activity: [{ label: `Email “${thread.subject}” approved (simulated send)`, time }, ...contact.activity],
-              },
-            ]);
-          }
-        } else if (thread) {
-          await upsertCollectionItems(tx, companyId, "mail", [{ ...thread, senderBadge: "Declined" }]);
+        if (approve) break; // only when the draft was deleted: nothing to send
+        const [sending] = await tx`
+          select 1 from outbound_emails
+          where approval_id = ${approvalId} and status = 'sending' and updated_at > now() - interval '2 minutes'
+        `;
+        if (sending) throw new HttpError(409, "This email is being sent right now.");
+        const thread = payload.threadId ? await lockThread(tx, companyId, payload.threadId) : null;
+        if (thread) {
+          const draftId = payload.messageId;
+          // A declined reply is taken out of its thread; a declined new email stays in Drafts.
+          const messages =
+            draftId && thread.folder !== "Drafts"
+              ? thread.messages.filter((m) => m.id !== draftId)
+              : thread.messages.map((m) =>
+                  m.status === "awaiting_approval" && (!draftId || m.id === draftId) ? { ...m, status: undefined } : m
+                );
+          await saveThread(tx, companyId, { ...thread, messages, senderBadge: "Declined" });
         }
         break;
       }
@@ -102,22 +124,31 @@ export async function resolveApproval(
       }
     }
 
-    const task = await getItem<CompanyTask>(tx, companyId, "tasks", `approval-${approvalId}`);
-    if (task) {
-      await upsertCollectionItems(tx, companyId, "tasks", [
-        {
-          ...task,
-          status: "Done",
-          badges: [approve ? "Approved" : "Declined"],
-          proof: approve ? "Approved in chat (simulated: no provider connected yet)." : "Declined in chat.",
-          updatedAt: time,
-        },
-      ]);
-    }
-
-    await tx`
-      update approvals set status = ${approve ? "approved" : "dismissed"}, resolved_by = ${userId}, resolved_at = now()
-      where id = ${approvalId}
-    `;
+    await closeApproval(tx, {
+      companyId,
+      approvalId,
+      approve,
+      userId,
+      time,
+      proof: approve ? "Approved in chat (simulated: no provider connected yet)." : "Declined in chat.",
+    });
   });
+}
+
+/** Marks the approval decided and its tracking task done. */
+async function closeApproval(
+  tx: Db,
+  input: { companyId: string; approvalId: string; approve: boolean; userId: string; time: string; proof: string }
+) {
+  const { companyId, approvalId, approve, userId, time, proof } = input;
+  const task = await getItem<CompanyTask>(tx, companyId, "tasks", `approval-${approvalId}`);
+  if (task) {
+    await upsertCollectionItems(tx, companyId, "tasks", [
+      { ...task, status: "Done", badges: [approve ? "Approved" : "Declined"], proof, updatedAt: time },
+    ]);
+  }
+  await tx`
+    update approvals set status = ${approve ? "approved" : "dismissed"}, resolved_by = ${userId}, resolved_at = now()
+    where id = ${approvalId}
+  `;
 }
