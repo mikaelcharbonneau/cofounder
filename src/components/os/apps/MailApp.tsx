@@ -34,7 +34,7 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
   const [body, setBody] = useState("");
   const [replyText, setReplyText] = useState("");
 
-  const mailboxAddress = `hello@${company.domain}`;
+  const mailboxAddress = company.domain ? `hello@${company.domain}` : "no mailbox yet";
 
   const filtered = company.mail.filter((m) => {
     const folderMatch = folder === "All mail" || m.folder === folder;
@@ -100,7 +100,7 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
     setToEmail("");
     setSubject("");
     setBody("");
-    toast.success(asDraft ? "Saved to Drafts" : `Sent from ${mailboxAddress}`);
+    toast.success(asDraft ? "Saved to Drafts" : "Saved to Sent (simulated: no mail provider is connected yet)");
   };
 
   const handleSendReply = (e: React.FormEvent) => {
@@ -136,7 +136,7 @@ export function MailApp({ company }: { company: CompanyWorkspace }) {
       ),
     }));
     setReplyText("");
-    toast.success(`Reply sent to ${activeThread.sender}`);
+    toast.success(`Reply saved to the thread (simulated: nothing was emailed to ${activeThread.sender})`);
   };
 
   const folders: { label: FolderFilter; icon: React.ReactNode; count?: number }[] = [

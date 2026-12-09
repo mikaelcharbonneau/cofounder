@@ -21,6 +21,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     try {
       const saved = localStorage.getItem("cf_theme") as "light" | "dark" | null;
       if (saved === "dark" || saved === "light") {
+        // The saved theme lives in localStorage, which only exists after hydration.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setThemeState(saved);
         document.documentElement.classList.toggle("dark", saved === "dark");
       }

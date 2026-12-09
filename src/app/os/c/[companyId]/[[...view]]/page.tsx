@@ -16,7 +16,7 @@ function resolveAppView(segments?: string[]): AppViewId {
 
 function WorkspaceRouteInner() {
   const params = useParams<{ companyId: string; view?: string[] }>();
-  const companyId = params?.companyId || "hoverboard";
+  const companyId = params?.companyId ?? "";
   const view = resolveAppView(params?.view);
 
   return <WorkspaceShell companySlug={companyId} initialView={view} />;

@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useState, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Mail } from "lucide-react";
-import { useCofounderStore } from "../../../lib/store";
-import { toast } from "sonner";
+import { useSearchParams } from "next/navigation";
+import { Mail, Terminal } from "lucide-react";
+import { getBrowserSupabase } from "../../../lib/supabase/browser";
+import { devAuthEnabled, oauthProviders, supabaseConfig } from "../../../lib/supabase/config";
 
 function GoogleIcon() {
   return (
@@ -56,59 +56,149 @@ function PixelHeartIcon() {
   );
 }
 
-function LoginContent() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const nextUrl = searchParams.get("next") || "/os/c/hoverboard";
-  const { signIn, activeCompany } = useCofounderStore();
+type OAuthProvider = "google" | "apple" | "github";
+type Step = "options" | "email" | "code" | "dev";
 
-  const [step, setStep] = useState<"options" | "email" | "code">("options");
+const PROVIDER_LABEL: Record<OAuthProvider, string> = {
+  google: "Google",
+  apple: "Apple",
+  github: "GitHub",
+};
+
+const PROVIDER_ICON: Record<OAuthProvider, () => React.ReactElement> = {
+  google: GoogleIcon,
+  apple: AppleIcon,
+  github: GitHubIcon,
+};
+
+/** Where to go after signing in: a same-site path from ?next=, else the dashboard. */
+function nextPath() {
+  const raw = new URLSearchParams(window.location.search).get("next");
+  return raw && raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\") ? raw : "/os";
+}
+
+function callbackUrl() {
+  return `${window.location.origin}/os/auth/callback?next=${encodeURIComponent(nextPath())}`;
+}
+
+function errorText(error: unknown) {
+  return error instanceof Error && error.message ? error.message : "Something went wrong. Try again.";
+}
+
+/** Shows ?error= from the URL, e.g. when the sign-in callback failed. */
+function UrlError() {
+  const message = useSearchParams().get("error");
+  if (!message) return null;
+  return (
+    <p role="alert" className="mb-4 w-full rounded-[10px] border border-[#d9473b]/30 bg-[#fdf0ee] px-3.5 py-2.5 text-left text-[13px] leading-snug text-[#a8281d]">
+      {message}
+    </p>
+  );
+}
+
+function LoginContent() {
+  const configured = supabaseConfig() !== null;
+  const devAuth = devAuthEnabled();
+  const providers = configured ? oauthProviders() : [];
+
+  const [step, setStep] = useState<Step>("options");
   const [email, setEmail] = useState("");
+  const [devEmail, setDevEmail] = useState("founder@example.com");
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const destination = nextUrl === "/" ? `/os/c/${activeCompany.slug}` : nextUrl;
-
-  const handleOAuth = async (provider: "google" | "apple" | "github") => {
-    setLoading(true);
-    await new Promise((r) => setTimeout(r, 380));
-    signIn({
-      id: `usr_${provider}_01`,
-      name: "Lyria",
-      email: "lyria@hoverboard.co",
-      provider,
-    });
-    toast.success(`Signed in with ${provider.charAt(0).toUpperCase() + provider.slice(1)}`);
-    router.push(destination);
+  const go = (nextStep: Step) => {
+    setError(null);
+    setNotice(null);
+    setStep(nextStep);
   };
 
-  const handleSendCode = async (e: React.FormEvent, resend = false) => {
-    e.preventDefault();
-    if (!email.trim()) return;
+  const handleOAuth = async (provider: OAuthProvider) => {
+    const supabase = getBrowserSupabase();
+    if (!supabase) return;
+    setError(null);
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 400));
-    setLoading(false);
-    setStep("code");
-    setCode("");
-    setNotice(resend ? "A new code has been sent. (Enter any 6 digits, e.g. 428190)" : "Demo OTP sent — enter any 6 digits (e.g. 428190).");
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: { redirectTo: callbackUrl() },
+    });
+    // On success the browser is already on its way to the provider.
+    if (oauthError) {
+      setError(oauthError.message);
+      setLoading(false);
+    }
+  };
+
+  const sendCode = async (resend: boolean) => {
+    const supabase = getBrowserSupabase();
+    const address = email.trim();
+    if (!supabase || !address) return;
+    setError(null);
+    setNotice(null);
+    setLoading(true);
+    try {
+      const { error: otpError } = await supabase.auth.signInWithOtp({
+        email: address,
+        options: { shouldCreateUser: true, emailRedirectTo: callbackUrl() },
+      });
+      if (otpError) throw otpError;
+      setStep("code");
+      setCode("");
+      setNotice(resend ? "We sent a new code." : null);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (code.length < 6) return;
+    const supabase = getBrowserSupabase();
+    if (!supabase || code.length < 6) return;
+    setError(null);
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 380));
-    const displayName = email.split("@")[0]?.replace(/[._-]/g, " ") || "Founder";
-    signIn({
-      id: "usr_email_01",
-      name: displayName.charAt(0).toUpperCase() + displayName.slice(1),
-      email: email.trim(),
-      provider: "email",
-    });
-    toast.success("Signed in to Cofounder OS");
-    router.push(destination);
+    try {
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: code,
+        type: "email",
+      });
+      if (verifyError) throw verifyError;
+      // A full page load, so the store starts fresh with the new session.
+      window.location.assign(nextPath());
+    } catch (err) {
+      setError(errorText(err));
+      setLoading(false);
+    }
   };
+
+  const handleDevSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!devEmail.trim()) return;
+    setError(null);
+    setLoading(true);
+    try {
+      const response = await fetch("/api/auth/dev-login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: devEmail.trim() }),
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? `Dev sign-in failed (${response.status}).`);
+      }
+      window.location.assign(nextPath());
+    } catch (err) {
+      setError(errorText(err));
+      setLoading(false);
+    }
+  };
+
+  const inputClass =
+    "flex h-11 w-full rounded-[8px] border border-[#20202080] bg-[#f5f5f2] px-3.5 text-[14px] text-[#202020] placeholder:text-[#20202080] focus:border-[#202020] focus:outline-2 focus:outline-offset-2 focus:outline-[#202020]";
 
   return (
     <main
@@ -119,11 +209,7 @@ function LoginContent() {
       <div className="flex flex-1 items-center justify-center px-4 py-12">
         <div className="flex w-full max-w-[384px] flex-col items-center text-center">
           {/* Pixel Sunflower + Mondwest Wordmark */}
-          <button
-            type="button"
-            onClick={() => router.push("/os/c/hoverboard")}
-            className="mb-2 flex flex-col items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#166cef]"
-          >
+          <div className="mb-2 flex flex-col items-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/brand/sunflower-color.svg"
@@ -136,56 +222,79 @@ function LoginContent() {
             <h1 className="font-mark text-[32px] leading-tight tracking-[-0.01em] text-[#202020]">
               Cofounder
             </h1>
-          </button>
+          </div>
 
           <p className="mb-8 text-[16px] font-normal text-[#202020b8]">
             Start autonomous companies
           </p>
 
+          <Suspense fallback={null}>
+            <UrlError />
+          </Suspense>
+
+          {error && (
+            <p role="alert" className="mb-4 w-full rounded-[10px] border border-[#d9473b]/30 bg-[#fdf0ee] px-3.5 py-2.5 text-left text-[13px] leading-snug text-[#a8281d]">
+              {error}
+            </p>
+          )}
+
           {step === "options" && (
             <div className="flex w-full flex-col gap-3">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleOAuth("google")}
-                className="cf-primary-pill inline-flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full px-6 text-[15px] font-medium text-white disabled:opacity-60"
-              >
-                <GoogleIcon />
-                <span>Continue with Google</span>
-              </button>
+              {!configured && !devAuth && (
+                <p className="rounded-[10px] border border-[#20202026] bg-[#f5f5f2] px-4 py-3 text-left text-[13.5px] leading-relaxed text-[#202020cc]">
+                  Sign-in isn’t configured on this server yet. Set{" "}
+                  <code className="font-mono-cf text-[12.5px]">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
+                  <code className="font-mono-cf text-[12.5px]">NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code>, then
+                  reload this page.
+                </p>
+              )}
 
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleOAuth("apple")}
-                className="cf-secondary-pill inline-flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full px-6 text-[15px] font-medium text-[#202020] disabled:opacity-60"
-              >
-                <AppleIcon />
-                <span>Continue with Apple</span>
-              </button>
+              {providers.map((provider, index) => {
+                const Icon = PROVIDER_ICON[provider];
+                return (
+                  <button
+                    key={provider}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => handleOAuth(provider)}
+                    className={`${
+                      index === 0 ? "cf-primary-pill text-white" : "cf-secondary-pill text-[#202020]"
+                    } inline-flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full px-6 text-[15px] font-medium disabled:opacity-60`}
+                  >
+                    <Icon />
+                    <span>Continue with {PROVIDER_LABEL[provider]}</span>
+                  </button>
+                );
+              })}
 
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleOAuth("github")}
-                className="cf-secondary-pill inline-flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full px-6 text-[15px] font-medium text-[#202020] disabled:opacity-60"
-              >
-                <GitHubIcon />
-                <span>Continue with GitHub</span>
-              </button>
+              {configured && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => go("email")}
+                  className={`${
+                    providers.length === 0 ? "cf-primary-pill text-white" : "cf-secondary-pill text-[#202020]"
+                  } inline-flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full px-6 text-[15px] font-medium disabled:opacity-60`}
+                >
+                  <Mail
+                    className={`size-[18px] ${providers.length === 0 ? "text-white" : "text-[#202020cc]"}`}
+                    strokeWidth={1.75}
+                  />
+                  <span>Continue with Email</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => {
-                  setNotice(null);
-                  setStep("email");
-                }}
-                className="cf-secondary-pill inline-flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full px-6 text-[15px] font-medium text-[#202020] disabled:opacity-60"
-              >
-                <Mail className="size-[18px] text-[#202020cc]" strokeWidth={1.75} />
-                <span>Continue with Email</span>
-              </button>
+              {devAuth && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => go("dev")}
+                  className="inline-flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full border border-dashed border-[#b97c00]/60 bg-[#fff8e8] px-6 text-[15px] font-medium text-[#6b4700] hover:bg-[#fff2d4] disabled:opacity-60"
+                >
+                  <Terminal className="size-[18px]" strokeWidth={1.75} />
+                  <span>Dev sign-in (local only)</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -194,7 +303,13 @@ function LoginContent() {
               <p className="mb-4 text-[14px] leading-relaxed text-[#202020b8]">
                 Enter your email address and we’ll send you a one-time sign-in code.
               </p>
-              <form onSubmit={(e) => handleSendCode(e, false)} className="space-y-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void sendCode(false);
+                }}
+                className="space-y-3"
+              >
                 <label htmlFor="login-email" className="sr-only">
                   Email
                 </label>
@@ -203,10 +318,11 @@ function LoginContent() {
                   type="email"
                   required
                   autoFocus
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@company.com"
-                  className="flex h-11 w-full rounded-[8px] border border-[#20202080] bg-[#f5f5f2] px-3.5 text-[14px] text-[#202020] placeholder:text-[#20202080] focus:border-[#202020] focus:outline-2 focus:outline-offset-2 focus:outline-[#202020]"
+                  className={inputClass}
                 />
                 <button
                   type="submit"
@@ -218,7 +334,7 @@ function LoginContent() {
               </form>
               <button
                 type="button"
-                onClick={() => setStep("options")}
+                onClick={() => go("options")}
                 className="mt-4 text-[13px] font-medium text-[#202020] underline underline-offset-2 hover:opacity-80"
               >
                 Back to all sign-in options
@@ -229,8 +345,9 @@ function LoginContent() {
           {step === "code" && (
             <div className="w-full">
               <p className="mb-4 text-[14px] leading-relaxed text-[#202020b8]">
-                Enter the verification code sent to{" "}
-                <span className="font-medium text-[#202020]">{email}</span>.
+                Enter the code we sent to{" "}
+                <span className="font-medium text-[#202020]">{email.trim()}</span>, or open the link in that
+                email.
               </p>
               <form onSubmit={handleVerifyCode} className="space-y-3">
                 <label htmlFor="otp-code" className="sr-only">
@@ -241,12 +358,12 @@ function LoginContent() {
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  maxLength={8}
+                  maxLength={10}
                   autoFocus
                   required
                   value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
-                  placeholder="428190"
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                  placeholder="123456"
                   className="font-mono-cf flex h-11 w-full rounded-[8px] border border-[#20202080] bg-[#f5f5f2] px-3 text-center text-[18px] tracking-[0.25em] text-[#202020] placeholder:text-[#20202050] focus:outline-2 focus:outline-offset-2 focus:outline-[#202020]"
                 />
                 <button
@@ -257,20 +374,19 @@ function LoginContent() {
                   {loading ? "Signing in…" : "Sign in"}
                 </button>
               </form>
-              {notice && (
-                <p className="mt-3 text-[12.5px] text-[#2e9a4a]">{notice}</p>
-              )}
+              {notice && <p className="mt-3 text-[12.5px] text-[#2e9a4a]">{notice}</p>}
               <div className="mt-4 flex items-center justify-center gap-4 text-[13px] font-medium text-[#202020b8]">
                 <button
                   type="button"
-                  onClick={(e) => handleSendCode(e, true)}
-                  className="underline-offset-2 hover:text-[#202020] hover:underline"
+                  disabled={loading}
+                  onClick={() => void sendCode(true)}
+                  className="underline-offset-2 hover:text-[#202020] hover:underline disabled:opacity-50"
                 >
                   Resend code
                 </button>
                 <button
                   type="button"
-                  onClick={() => setStep("email")}
+                  onClick={() => go("email")}
                   className="underline-offset-2 hover:text-[#202020] hover:underline"
                 >
                   Use a different email
@@ -278,8 +394,45 @@ function LoginContent() {
               </div>
               <button
                 type="button"
-                onClick={() => setStep("options")}
+                onClick={() => go("options")}
                 className="mt-2 text-[13px] font-medium text-[#202020b8] underline-offset-2 hover:text-[#202020] hover:underline"
+              >
+                Back to all sign-in options
+              </button>
+            </div>
+          )}
+
+          {step === "dev" && devAuth && (
+            <div className="w-full">
+              <p className="mb-4 text-[14px] leading-relaxed text-[#202020b8]">
+                Local development only: sign in as any email without Supabase. This is turned off in production.
+              </p>
+              <form onSubmit={handleDevSignIn} className="space-y-3">
+                <label htmlFor="dev-email" className="sr-only">
+                  Email
+                </label>
+                <input
+                  id="dev-email"
+                  type="email"
+                  required
+                  autoFocus
+                  value={devEmail}
+                  onChange={(e) => setDevEmail(e.target.value)}
+                  placeholder="you@company.com"
+                  className={inputClass}
+                />
+                <button
+                  type="submit"
+                  disabled={loading || !devEmail.trim()}
+                  className="cf-primary-pill inline-flex h-[52px] w-full items-center justify-center rounded-full px-6 text-[15px] font-medium text-white disabled:opacity-50"
+                >
+                  {loading ? "Signing in…" : "Dev sign-in"}
+                </button>
+              </form>
+              <button
+                type="button"
+                onClick={() => go("options")}
+                className="mt-4 text-[13px] font-medium text-[#202020] underline underline-offset-2 hover:opacity-80"
               >
                 Back to all sign-in options
               </button>
@@ -340,9 +493,5 @@ function LoginContent() {
 }
 
 export default function LoginPage() {
-  return (
-    <Suspense fallback={<div className="min-h-dvh bg-[#fcfcf9]" />}>
-      <LoginContent />
-    </Suspense>
-  );
+  return <LoginContent />;
 }

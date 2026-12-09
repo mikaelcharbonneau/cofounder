@@ -5,15 +5,14 @@ import { useRouter } from "next/navigation";
 import {
   Building2,
   ChevronDown,
-  Code2,
   LogOut,
   Moon,
   Plus,
-  RotateCcw,
   Sun,
   Terminal,
   MessageCircle,
   LayoutGrid,
+  TriangleAlert,
 } from "lucide-react";
 import { AppViewId, COFOUNDER_APPS } from "../../lib/types";
 import { useCofounderStore } from "../../lib/store";
@@ -33,7 +32,24 @@ import { AdsApp } from "./apps/AdsApp";
 import { CalendarApp } from "./apps/CalendarApp";
 import { RoadmapApp } from "./apps/RoadmapApp";
 import { DomainsApp } from "./apps/DomainsApp";
-import { toast } from "sonner";
+
+function CenteredMessage({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-[var(--cf-canvas)] px-4 text-[var(--cf-text)]">
+      <div className="cf-card w-full max-w-md rounded-[16px] p-6 text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/brand/sunflower-color.svg"
+          alt=""
+          className="mx-auto mb-3 size-10"
+          style={{ imageRendering: "pixelated" }}
+        />
+        <h1 className="text-[17px] font-semibold">{title}</h1>
+        {children}
+      </div>
+    </main>
+  );
+}
 
 export function WorkspaceShell({
   companySlug,
@@ -45,22 +61,27 @@ export function WorkspaceShell({
   const router = useRouter();
   const {
     hydrated,
+    loadError,
     user,
     companies,
-    activeCompany,
+    agent,
+    reload,
     selectCompany,
     signOut,
-    resetDemoData,
   } = useCofounderStore();
   const { theme, toggleTheme } = useTheme();
 
   const [activeApp, setActiveApp] = useState<AppViewId>(initialView);
   const [companyMenuOpen, setCompanyMenuOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<"workspace" | "chat">("workspace");
+  const [signingOut, setSigningOut] = useState(false);
 
-  useEffect(() => {
+  // Follow the URL when it changes (back/forward, links), without an extra effect pass.
+  const [viewFromUrl, setViewFromUrl] = useState<AppViewId>(initialView);
+  if (viewFromUrl !== initialView) {
+    setViewFromUrl(initialView);
     setActiveApp(initialView);
-  }, [initialView]);
+  }
 
   useEffect(() => {
     if (hydrated && companySlug) {
@@ -68,13 +89,19 @@ export function WorkspaceShell({
     }
   }, [hydrated, companySlug, selectCompany]);
 
-  const company =
-    companies.find((c) => c.slug === companySlug || c.id === companySlug) ||
-    activeCompany;
+  useEffect(() => {
+    // The proxy normally catches this; it covers a session that ended while the page was open.
+    if (hydrated && !loadError && !user) {
+      router.replace(`/os/login?next=${encodeURIComponent(`/os/c/${companySlug}`)}`);
+    }
+  }, [hydrated, loadError, user, companySlug, router]);
+
+  const company = companies.find((c) => c.slug === companySlug || c.id === companySlug) ?? null;
 
   const handleNavigateApp = (nextApp: AppViewId) => {
     setActiveApp(nextApp);
     setMobilePane("workspace");
+    if (!company) return;
     const seg = COFOUNDER_APPS[nextApp].segment;
     const targetPath = seg
       ? `/os/c/${company.slug}/${seg}`
@@ -82,8 +109,58 @@ export function WorkspaceShell({
     window.history.replaceState(null, "", targetPath);
   };
 
-  if (!hydrated) {
-    return <div className="min-h-dvh bg-[var(--cf-canvas)]" />;
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      // A full page load, so no signed-in state survives in memory.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/os/login");
+    }
+  };
+
+  if (!hydrated || (!user && !loadError)) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--cf-canvas)]">
+        <span className="sr-only">Loading workspace…</span>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <CenteredMessage title="Couldn’t load your workspace">
+        <p role="alert" className="mt-2 text-[13.5px] leading-relaxed text-[var(--cf-text-70)]">
+          {loadError}
+        </p>
+        <button
+          type="button"
+          onClick={() => void reload()}
+          className="cf-primary-pill mt-5 inline-flex h-10 items-center justify-center rounded-full px-5 text-[13.5px] font-medium text-white"
+        >
+          Try again
+        </button>
+      </CenteredMessage>
+    );
+  }
+
+  if (!company) {
+    return (
+      <CenteredMessage title="Company not found">
+        <p className="mt-2 text-[13.5px] leading-relaxed text-[var(--cf-text-70)]">
+          There’s no company at <span className="font-mono-cf">/os/c/{companySlug}</span> in your account. It may
+          have been removed, or it belongs to someone else.
+        </p>
+        <button
+          type="button"
+          onClick={() => router.push("/os")}
+          className="cf-primary-pill mt-5 inline-flex h-10 items-center justify-center rounded-full px-5 text-[13.5px] font-medium text-white"
+        >
+          Back to your companies
+        </button>
+      </CenteredMessage>
+    );
   }
 
   return (
@@ -92,19 +169,13 @@ export function WorkspaceShell({
       <header className="relative flex h-[38px] shrink-0 items-center justify-between border-b border-[var(--cf-border-subtle)] bg-[var(--cf-canvas)] px-3.5 select-none">
         {/* Left: Company Switcher Dropdown */}
         <div className="relative flex items-center gap-2.5">
-          <div className="hidden sm:flex items-center gap-1.5 mr-1" aria-hidden="true">
-            <span className="size-[11px] rounded-full bg-[#ff5f57] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]" />
-            <span className="size-[11px] rounded-full bg-[#febc2e] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]" />
-            <span className="size-[11px] rounded-full bg-[#28c840] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]" />
-          </div>
-
           <button
             type="button"
             onClick={() => setCompanyMenuOpen((v) => !v)}
             className="cf-glass-btn inline-flex h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-medium"
           >
             <span className="flex size-4 items-center justify-center rounded-[4px] bg-[#202020] text-[9.5px] font-bold text-white dark:bg-white dark:text-[#202020]">
-              {company.name[0]}
+              {company.name.charAt(0).toUpperCase() || "?"}
             </span>
             <span className="max-w-[130px] truncate">{company.name}</span>
             <span className="hidden md:inline text-[11px] text-[var(--cf-text-40)] font-mono-cf">
@@ -144,8 +215,8 @@ export function WorkspaceShell({
                         {c.domain}
                       </div>
                     </div>
-                    <span className="rounded-full bg-[#2e9a4a]/15 px-2 py-0.5 text-[10px] font-medium text-[#2e9a4a]">
-                      Live
+                    <span className="rounded-full bg-[var(--cf-well)] px-2 py-0.5 text-[10px] font-medium text-[var(--cf-text-70)]">
+                      {c.plan}
                     </span>
                   </button>
                 ))}
@@ -186,7 +257,7 @@ export function WorkspaceShell({
           </span>
         </div>
 
-        {/* Right: MCP / Developer, Theme, Reset & Account */}
+        {/* Right: MCP / Developer, Theme & Account */}
         <div className="flex items-center gap-1.5">
           {/* Mobile Switcher between Chat & Apps */}
           <button
@@ -235,30 +306,29 @@ export function WorkspaceShell({
 
           <button
             type="button"
-            onClick={() => {
-              resetDemoData();
-              toast.success("Reset workspace to initial seeded state");
-            }}
-            className="cf-glass-btn flex size-7 items-center justify-center rounded-[7px]"
-            title="Reset demo state"
-          >
-            <RotateCcw className="size-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              signOut();
-              router.push("/os/login");
-            }}
-            className="cf-glass-btn inline-flex h-7 items-center gap-1.5 rounded-[7px] px-2 text-[11.5px] font-medium"
-            title={user ? `Signed in as ${user.email} — Click to open Login screen` : "Sign in"}
+            disabled={signingOut}
+            onClick={() => void handleSignOut()}
+            className="cf-glass-btn inline-flex h-7 items-center gap-1.5 rounded-[7px] px-2 text-[11.5px] font-medium disabled:opacity-60"
+            title={user ? `Signed in as ${user.email}` : undefined}
           >
             <LogOut className="size-3.5 text-[var(--cf-text-70)]" />
-            <span className="hidden sm:inline">{user ? "Sign out" : "Sign in"}</span>
+            <span className="hidden sm:inline">{signingOut ? "Signing out…" : "Sign out"}</span>
           </button>
         </div>
       </header>
+
+      {agent && !agent.configured && (
+        <div
+          role="status"
+          className="flex shrink-0 items-center justify-center gap-1.5 border-b border-[#e9a82e]/30 bg-[#fffaf0] px-3 py-1 text-[11.5px] text-[#7a5200] dark:bg-[#2a2418] dark:text-[#f2b52b]"
+        >
+          <TriangleAlert className="size-3.5 shrink-0" />
+          <span>
+            The agent is offline: set <code className="font-mono-cf">ANTHROPIC_API_KEY</code> on the server to turn
+            it on. Your apps still work and save.
+          </span>
+        </div>
+      )}
 
       {/* Main Split Workspace: Left Orchestration Chat + Right Inset App Desktop */}
       <div className="flex flex-1 min-h-0 gap-2 p-2 md:gap-2.5 md:p-2.5 overflow-hidden">

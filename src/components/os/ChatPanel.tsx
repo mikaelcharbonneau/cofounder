@@ -2,17 +2,43 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { Plus, ArrowUp, ChevronRight, Check, X, Sparkles } from "lucide-react";
-import { AppViewId, CompanyWorkspace } from "../../lib/types";
+import { AppViewId, ApprovalCard, COFOUNDER_APPS, CompanyWorkspace } from "../../lib/types";
 import { useCofounderStore } from "../../lib/store";
-import { toast } from "sonner";
 
 const QUICK_SUGGESTIONS = [
-  "Email 5 more NYC skate shops about demo boards",
-  "Schedule an Instagram video post for 6 PM",
-  "Launch a $140/wk retargeting ad campaign",
-  "Write a wholesale FAQ brief in Files",
-  "Book a demo call on Calendar",
+  "Plan this week's tasks toward our goal",
+  "Build a list of 10 prospects in Contacts",
+  "Write a one-page FAQ for customers in Files",
+  "Draft an intro email to our best prospect",
+  "Book a planning call on Calendar for tomorrow",
 ];
+
+/**
+ * Approving records the step in the app, but phase 1 has no mail, social, ad
+ * or domain provider connected, so nothing is actually sent, posted or bought.
+ */
+const APPROVAL_COPY: Record<ApprovalCard["kind"], { approve: string; approved: string; declined: string }> = {
+  send_email: {
+    approve: "Approve (simulated send)",
+    approved: "Approved: marked as sent (simulated, no email left the app)",
+    declined: "Declined: the draft stays in Mail",
+  },
+  publish_social_post: {
+    approve: "Approve (simulated post)",
+    approved: "Approved: scheduled (simulated, nothing was posted)",
+    declined: "Declined: kept as a draft",
+  },
+  launch_ad_campaign: {
+    approve: "Approve (simulated launch)",
+    approved: "Approved: marked active (simulated, no money spent)",
+    declined: "Declined: the campaign stays paused",
+  },
+  register_domain: {
+    approve: "Approve (simulated purchase)",
+    approved: "Approved: recorded (simulated, nothing was bought)",
+    declined: "Declined: not registered",
+  },
+};
 
 export function ChatPanel({
   company,
@@ -21,9 +47,25 @@ export function ChatPanel({
   company: CompanyWorkspace;
   onOpenApp: (app: AppViewId) => void;
 }) {
-  const { sendAgentPrompt, agentWorking, agentActivityText, resolveApproval } = useCofounderStore();
+  const { agent, sendAgentPrompt, agentWorking, agentActivityText, resolveApproval } = useCofounderStore();
   const [input, setInput] = useState("");
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
+  const [busyApprovals, setBusyApprovals] = useState<Record<string, boolean>>({});
+  const agentOffline = agent !== null && !agent.configured;
+
+  const decide = async (approval: ApprovalCard, approved: boolean) => {
+    if (busyApprovals[approval.id]) return;
+    setBusyApprovals((prev) => ({ ...prev, [approval.id]: true }));
+    try {
+      await resolveApproval(company.id, approval.id, approved);
+    } finally {
+      setBusyApprovals((prev) => {
+        const next = { ...prev };
+        delete next[approval.id];
+        return next;
+      });
+    }
+  };
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -76,13 +118,15 @@ export function ChatPanel({
         <div className="flex min-h-[18px] items-center justify-center gap-1.5 text-[11.5px] text-[var(--cf-text-50)]">
           <span
             className={`size-[5.5px] rounded-full ${
-              agentWorking ? "bg-[#3d86ee] animate-cf-pulse" : "bg-[#559a12]"
+              agentWorking ? "bg-[#3d86ee] animate-cf-pulse" : agentOffline ? "bg-[#b0b0a8]" : "bg-[#559a12]"
             }`}
           />
           <span className="truncate max-w-[260px]">
             {agentWorking
               ? agentActivityText || "Cofounder is working…"
-              : `Active 24/7 on ${company.name}`}
+              : agentOffline
+                ? "Agent offline: no API key on the server"
+                : `Working on ${company.name}`}
           </span>
         </div>
 
@@ -90,7 +134,7 @@ export function ChatPanel({
         <div className="w-full rounded-[10px] bg-[var(--cf-well)] px-3 py-2 border border-[var(--cf-border-subtle)]">
           <div className="flex items-center justify-between text-[11px]">
             <span className="font-medium text-[var(--cf-text-80)] truncate">
-              Goal: {company.goalTitle}
+              Goal: {company.goalTitle || "not set yet"}
             </span>
             <span className="font-mono-cf text-[10.5px] font-medium text-[#559a12]">
               {company.goalCurrent}/{company.goalTarget} ({progressPct}%)
@@ -120,7 +164,7 @@ export function ChatPanel({
           <div key={turn.id} className="flex flex-col gap-2">
             {turn.role === "user" ? (
               <div className="flex flex-col items-end">
-                <div className="max-w-[86%] rounded-[15px] bg-[#dcecff] dark:bg-[#1e3a5f] px-3 py-2 text-[12.5px] leading-[1.48] text-[#173e66] dark:text-[#e0f0ff]">
+                <div className="max-w-[86%] whitespace-pre-wrap break-words rounded-[15px] bg-[#dcecff] dark:bg-[#1e3a5f] px-3 py-2 text-[12.5px] leading-[1.48] text-[#173e66] dark:text-[#e0f0ff]">
                   {turn.text}
                 </div>
                 <span className="mt-0.5 pr-1 text-[10px] text-[var(--cf-text-40)]">
@@ -194,9 +238,11 @@ export function ChatPanel({
                   </div>
                 )}
 
-                <p className="text-[12.5px] leading-[1.52] text-[var(--cf-text-90)]">
-                  {turn.text}
-                </p>
+                {turn.text && (
+                  <p className="whitespace-pre-wrap break-words text-[12.5px] leading-[1.52] text-[var(--cf-text-90)]">
+                    {turn.text}
+                  </p>
+                )}
 
                 {turn.proofSummary && (
                   <div className="rounded-[9px] bg-[var(--cf-well)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--cf-text-70)] border border-[var(--cf-border-subtle)]">
@@ -204,63 +250,65 @@ export function ChatPanel({
                   </div>
                 )}
 
-                {/* Human-in-the-loop Approval Card */}
-                {turn.approvalCard && (
-                  <div className="rounded-[12px] border border-[#e9a82e]/40 bg-[#fffaf0] dark:bg-[#2a2418] p-3 shadow-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#e9a82e]/20 px-2 py-0.5 text-[10px] font-semibold text-[#9a6500] dark:text-[#f2b52b]">
-                        Requires founder approval
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onOpenApp(turn.approvalCard!.app)}
-                        className="text-[11px] font-medium text-[var(--cf-blue)] hover:underline"
-                      >
-                        Inspect in Mail →
-                      </button>
+                {/* Human-in-the-loop approval cards */}
+                {turn.approvals?.map((approval) => {
+                  const copy = APPROVAL_COPY[approval.kind];
+                  const busy = !!busyApprovals[approval.id];
+                  return (
+                    <div
+                      key={approval.id}
+                      className="rounded-[12px] border border-[#e9a82e]/40 bg-[#fffaf0] dark:bg-[#2a2418] p-3 shadow-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#e9a82e]/20 px-2 py-0.5 text-[10px] font-semibold text-[#9a6500] dark:text-[#f2b52b]">
+                          {approval.status === "pending" ? "Needs your approval" : "Decided"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onOpenApp(approval.app)}
+                          className="text-[11px] font-medium text-[var(--cf-blue)] hover:underline"
+                        >
+                          Inspect in {COFOUNDER_APPS[approval.app]?.label ?? "app"} →
+                        </button>
+                      </div>
+                      <p className="mt-1.5 text-[12.5px] font-semibold text-[var(--cf-text)]">{approval.title}</p>
+                      <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--cf-text-70)]">
+                        {approval.description}
+                      </p>
+                      {approval.status === "pending" ? (
+                        <div className="mt-2.5 flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void decide(approval, true)}
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[8px] bg-[#202020] dark:bg-white px-3 py-1.5 text-[11.5px] font-medium text-white dark:text-[#202020] hover:opacity-90 disabled:opacity-50"
+                          >
+                            <Check className="size-3.5" />
+                            {busy ? "Saving…" : copy.approve}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void decide(approval, false)}
+                            className="cf-glass-btn inline-flex items-center justify-center gap-1 rounded-[8px] px-2.5 py-1.5 text-[11.5px] font-medium disabled:opacity-50"
+                          >
+                            <X className="size-3.5" />
+                            Decline
+                          </button>
+                        </div>
+                      ) : (
+                        <div
+                          className={`mt-2 flex items-center gap-1.5 text-[11px] font-medium ${
+                            approval.status === "approved" ? "text-[#2e9a4a]" : "text-[var(--cf-text-50)]"
+                          }`}
+                        >
+                          {approval.status === "approved" ? <Check className="size-3.5" /> : <X className="size-3.5" />}
+                          {approval.status === "approved" ? copy.approved : copy.declined}
+                        </div>
+                      )}
                     </div>
-                    <p className="mt-1.5 text-[12.5px] font-semibold text-[var(--cf-text)]">
-                      {turn.approvalCard.title}
-                    </p>
-                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--cf-text-70)]">
-                      {turn.approvalCard.description}
-                    </p>
-                    {turn.approvalCard.status === "pending" ? (
-                      <div className="mt-2.5 flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            resolveApproval(company.id, turn.id, true);
-                            toast.success("Approved! Wholesale deck sent to Pier 2 Skate & Brooklyn Skate Club.");
-                            onOpenApp("inbox");
-                          }}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[8px] bg-[#202020] dark:bg-white px-3 py-1.5 text-[11.5px] font-medium text-white dark:text-[#202020] hover:opacity-90"
-                        >
-                          <Check className="size-3.5" />
-                          Approve & Send
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            resolveApproval(company.id, turn.id, false);
-                            toast("Draft kept in Mail for manual review.");
-                          }}
-                          className="cf-glass-btn inline-flex items-center justify-center gap-1 rounded-[8px] px-2.5 py-1.5 text-[11.5px] font-medium"
-                        >
-                          <X className="size-3.5" />
-                          Hold
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-[#2e9a4a]">
-                        <Check className="size-3.5" />
-                        {turn.approvalCard.status === "approved"
-                          ? "Approved & sent from hello@" + company.domain
-                          : "Held in Drafts"}
-                      </div>
-                    )}
-                  </div>
-                )}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -281,7 +329,7 @@ export function ChatPanel({
             key={sug}
             type="button"
             disabled={agentWorking}
-            onClick={() => sendAgentPrompt(company.id, sug, onOpenApp)}
+            onClick={() => void sendAgentPrompt(company.id, sug, onOpenApp)}
             className="shrink-0 rounded-full border border-[var(--cf-border)] bg-[var(--cf-raised)] px-2.5 py-1 text-[10.5px] text-[var(--cf-text-70)] hover:border-[var(--cf-text-40)] hover:text-[var(--cf-text)] transition-colors disabled:opacity-50"
           >
             {sug}

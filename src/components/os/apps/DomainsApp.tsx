@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
-import { Globe, Search, CheckCircle2, ShieldCheck, ExternalLink, Plus } from "lucide-react";
+import { Globe, Search, ShieldCheck, ExternalLink, Sparkles } from "lucide-react";
 import { CompanyWorkspace, ManagedDomain } from "../../../lib/types";
 import { useCofounderStore } from "../../../lib/store";
 import { toast } from "sonner";
 
 export function DomainsApp({ company }: { company: CompanyWorkspace }) {
-  const { updateCompany } = useCofounderStore();
+  const { updateCompany, sendAgentPrompt, agentWorking } = useCofounderStore();
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(company.domains[0]?.id ?? null);
 
@@ -21,37 +21,17 @@ export function DomainsApp({ company }: { company: CompanyWorkspace }) {
     .replace(/[^a-z0-9-]/g, "");
 
   const suggestions = cleanBase
-    ? [
-        { domain: `${cleanBase}.co`, priceCents: 1800 },
-        { domain: `${cleanBase}.com`, priceCents: 1200 },
-        { domain: `try${cleanBase}.com`, priceCents: 1200 },
-      ].filter((s) => !company.domains.some((d) => d.domain === s.domain))
+    ? [`${cleanBase}.com`, `${cleanBase}.co`, `try${cleanBase}.com`].filter(
+        (domain) => !company.domains.some((d) => d.domain === domain)
+      )
     : [];
 
-  const handleRegister = (domainName: string, priceCents: number) => {
-    const newDom: ManagedDomain = {
-      id: `dom-${Date.now()}`,
-      domain: domainName,
-      status: "Live",
-      primary: false,
-      ssl: "Active",
-      registrar: "Cofounder Managed Domains",
-      renewsAt: "Dec 8, 2027",
-      pricePerYearCents: priceCents,
-      records: [
-        { type: "A", host: "@", value: "76.76.21.21 (Cofounder Storefront)", status: "Verified" },
-        { type: "CNAME", host: "www", value: "cname.cofounder-dns.com", status: "Verified" },
-        { type: "MX", host: "@", value: `mx1.cofounder-mail.com (hello@${domainName})`, status: "Verified" },
-      ],
-    };
-    updateCompany(company.id, (c) => ({
-      ...c,
-      creditsCents: Math.max(0, c.creditsCents - priceCents),
-      domains: [...c.domains, newDom],
-    }));
-    setSelectedId(newDom.id);
+  // Buying a domain spends money, so it goes through the agent and an approval card.
+  // Credits are server-owned and are never changed from here.
+  const handleRegister = (domainName: string) => {
     setQuery("");
-    toast.success(`Registered & configured ${domainName} with SSL + Mail!`);
+    toast.info(`Asked Cofounder to propose ${domainName}. Approve it in chat to register it.`);
+    void sendAgentPrompt(company.id, `Propose registering the domain ${domainName} for ${company.name}.`);
   };
 
   const makePrimary = (dom: ManagedDomain) => {
@@ -83,7 +63,8 @@ export function DomainsApp({ company }: { company: CompanyWorkspace }) {
               Find and buy a domain for {company.name}
             </h3>
             <p className="text-[12.5px] text-[var(--cf-text-50)]">
-              Cofounder automatically sets up DNS, SSL certificates, storefront routing, and SPF/DKIM email authentication.
+              Cofounder proposes the domain and asks for your approval before buying it. Purchases are simulated
+              until a registrar is connected, so nothing is bought or charged yet.
             </p>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-[var(--cf-text-40)]" />
@@ -98,24 +79,23 @@ export function DomainsApp({ company }: { company: CompanyWorkspace }) {
 
             {suggestions.length > 0 && (
               <ul className="divide-y divide-[var(--cf-border-subtle)] rounded-[10px] border border-[var(--cf-border)] bg-[var(--cf-surface)]">
-                {suggestions.map((sug) => (
-                  <li key={sug.domain} className="flex items-center justify-between px-4 py-2.5">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="size-4 text-[#2e9a4a]" />
-                      <span className="font-mono-cf text-[13px] font-medium text-[var(--cf-text)]">
-                        {sug.domain}
-                      </span>
-                      <span className="rounded-full bg-[#2e9a4a]/15 px-2 py-0.5 text-[10px] font-semibold text-[#2e9a4a]">
-                        Available
+                {suggestions.map((domain) => (
+                  <li key={domain} className="flex items-center justify-between gap-2 px-4 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Globe className="size-4 text-[var(--cf-text-40)]" />
+                      <span className="truncate font-mono-cf text-[13px] font-medium text-[var(--cf-text)]">
+                        {domain}
                       </span>
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleRegister(sug.domain, sug.priceCents)}
-                      className="inline-flex items-center gap-1 rounded-[7px] bg-[#202020] dark:bg-white px-3 py-1 text-[12px] font-medium text-white dark:text-[#202020]"
+                      disabled={agentWorking}
+                      onClick={() => handleRegister(domain)}
+                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] bg-[#202020] dark:bg-white px-3 py-1 text-[12px] font-medium text-white dark:text-[#202020] disabled:opacity-50"
                     >
-                      <Plus className="size-3.5" />
-                      <span>Buy ${(sug.priceCents / 100).toFixed(0)}/yr</span>
+                      <Sparkles className="size-3.5" />
+                      <span className="hidden sm:inline">Ask Cofounder to register</span>
+                      <span className="sm:hidden">Request</span>
                     </button>
                   </li>
                 ))}
@@ -141,8 +121,14 @@ export function DomainsApp({ company }: { company: CompanyWorkspace }) {
                     <span className="font-mono-cf text-[13px] font-semibold text-[var(--cf-text)]">
                       {dom.domain}
                     </span>
-                    <span className="rounded-full bg-[#2e9a4a]/15 px-2 py-0.5 text-[10px] font-semibold text-[#2e9a4a]">
-                      {dom.status}
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        dom.status === "Live"
+                          ? "bg-[#2e9a4a]/15 text-[#2e9a4a]"
+                          : "bg-[#e9a82e]/20 text-[#9a6500] dark:text-[#f2b52b]"
+                      }`}
+                    >
+                      {dom.status === "Available" ? "Not purchased" : dom.status}
                     </span>
                   </div>
                   <div className="mt-1 flex items-center gap-2 text-[11px] text-[var(--cf-text-50)]">
@@ -169,7 +155,8 @@ export function DomainsApp({ company }: { company: CompanyWorkspace }) {
                       )}
                     </div>
                     <p className="text-[12px] text-[var(--cf-text-50)]">
-                      {active.registrar} · Renews {active.renewsAt}
+                      {active.registrar}
+                      {active.renewsAt ? ` · Renews ${active.renewsAt}` : ""}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -194,10 +181,18 @@ export function DomainsApp({ company }: { company: CompanyWorkspace }) {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 rounded-[10px] bg-[#2e9a4a]/10 border border-[#2e9a4a]/25 px-3 py-2 text-[12px] text-[#2e9a4a]">
-                  <ShieldCheck className="size-4 shrink-0" />
-                  <span>TLS 1.3 Certificate & SPF/DKIM/DMARC records verified automatically.</span>
-                </div>
+                {active.status === "Live" ? (
+                  <div className="flex items-center gap-2 rounded-[10px] bg-[#2e9a4a]/10 border border-[#2e9a4a]/25 px-3 py-2 text-[12px] text-[#2e9a4a]">
+                    <ShieldCheck className="size-4 shrink-0" />
+                    <span>SSL {active.ssl.toLowerCase()} · DNS records below.</span>
+                  </div>
+                ) : (
+                  <div className="rounded-[10px] bg-[#e9a82e]/10 border border-[#e9a82e]/30 px-3 py-2 text-[12px] text-[#9a6500] dark:text-[#f2b52b]">
+                    {active.status === "Available"
+                      ? "Not purchased. Approve the agent’s request in chat to register it (simulated for now)."
+                      : "Purchase recorded (simulated). DNS isn’t set up until a registrar is connected."}
+                  </div>
+                )}
 
                 <div className="overflow-x-auto rounded-[10px] border border-[var(--cf-border-subtle)]">
                   <table className="w-full text-left text-[12px]">
@@ -210,6 +205,13 @@ export function DomainsApp({ company }: { company: CompanyWorkspace }) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--cf-border-subtle)] font-mono-cf">
+                      {active.records.length === 0 && (
+                        <tr>
+                          <td colSpan={4} className="px-3 py-3 text-center font-sans text-[var(--cf-text-50)]">
+                            No DNS records yet.
+                          </td>
+                        </tr>
+                      )}
                       {active.records.map((rec, idx) => (
                         <tr key={idx}>
                           <td className="px-3 py-2 font-semibold text-[var(--cf-text)]">{rec.type}</td>
