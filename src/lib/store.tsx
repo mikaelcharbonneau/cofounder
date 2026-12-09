@@ -17,7 +17,7 @@ export interface AuthUser {
 }
 
 export interface AgentStatus {
-  /** False when the server has no ANTHROPIC_API_KEY: the chat explains how to set one. */
+  /** False when the server has no way to sign in to Claude (no federation settings or API key). */
   configured: boolean;
   model: string;
 }

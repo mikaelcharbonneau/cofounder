@@ -97,7 +97,13 @@ describe("prompt", () => {
   });
 
   test("agentModel defaults to Opus 5.5; agentConfigured follows the env", () => {
-    const saved = { model: process.env.COFOUNDER_AGENT_MODEL, key: process.env.ANTHROPIC_API_KEY, token: process.env.ANTHROPIC_AUTH_TOKEN };
+    const saved = {
+      model: process.env.COFOUNDER_AGENT_MODEL,
+      key: process.env.ANTHROPIC_API_KEY,
+      token: process.env.ANTHROPIC_AUTH_TOKEN,
+      rule: process.env.ANTHROPIC_FEDERATION_RULE_ID,
+      org: process.env.ANTHROPIC_ORGANIZATION_ID,
+    };
     try {
       delete process.env.COFOUNDER_AGENT_MODEL;
       assert.equal(agentModel(), "claude-opus-5-5");
@@ -106,11 +112,17 @@ describe("prompt", () => {
       assert.equal(agentConfigured(), false);
       process.env.ANTHROPIC_API_KEY = "x";
       assert.equal(agentConfigured(), true);
+      delete process.env.ANTHROPIC_API_KEY;
+      process.env.ANTHROPIC_FEDERATION_RULE_ID = "fdrl_x";
+      process.env.ANTHROPIC_ORGANIZATION_ID = "org-x";
+      assert.equal(agentConfigured(), true, "federation settings count as configured");
     } finally {
       for (const [k, v] of [
         ["COFOUNDER_AGENT_MODEL", saved.model],
         ["ANTHROPIC_API_KEY", saved.key],
         ["ANTHROPIC_AUTH_TOKEN", saved.token],
+        ["ANTHROPIC_FEDERATION_RULE_ID", saved.rule],
+        ["ANTHROPIC_ORGANIZATION_ID", saved.org],
       ] as const) {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;

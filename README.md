@@ -186,16 +186,33 @@ Each database test file creates and drops its own `cofounder_test_*` database.
 
 1. Import the repository in Vercel (framework: Next.js).
 2. Add the environment variables from `.env.example` (Production and Preview).
-   `ANTHROPIC_API_KEY` and `DATABASE_URL` are secrets: paste them only into
-   Vercel, never into code or chat.
-3. In Supabase › Authentication › URL Configuration, set the Site URL to your
+   `DATABASE_URL` is a secret: paste it only into Vercel, never into code or
+   chat.
+3. Connect the agent to Claude without an API key, using Workload Identity
+   Federation. In Claude Console › Workload identity › Connect workload, pick
+   Custom OIDC and enter:
+   - Issuer URL `https://oidc.vercel.com/<team-slug>` (JWKS: discovery). This is
+     Vercel's "Team" issuer mode, the default under Project › Settings ›
+     Security › Secure backend access with OIDC federation.
+   - Audience `https://vercel.com/<team-slug>`, subject prefix
+     `owner:<team-slug>:project:<project-name>:environment:*`, and claims
+     `owner_id` = your team ID and `project_id` = your project ID, so only this
+     project's deployments match.
+   - Scope `workspace:developer`.
+   Then set `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_...`),
+   `ANTHROPIC_ORGANIZATION_ID` and `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_...`)
+   in Vercel and redeploy. Leave `ANTHROPIC_API_KEY` unset there: a key wins
+   over federation. Each function exchanges its Vercel OIDC token
+   (`@vercel/oidc`) for a short-lived Claude token that the SDK caches and
+   renews.
+4. In Supabase › Authentication › URL Configuration, set the Site URL to your
    Vercel domain and add `https://<your-domain>/os/auth/callback` (and your
    preview domains) to the redirect URLs.
-4. For the 6-digit email code, include `{{ .Token }}` in Supabase's "Magic Link"
+5. For the 6-digit email code, include `{{ .Token }}` in Supabase's "Magic Link"
    email template. Without it, people sign in with the link instead.
-5. Apply `supabase/migrations/` to the project (phase 1's are already applied
+6. Apply `supabase/migrations/` to the project (phase 1's are already applied
    to the current project; `20261209100000_api_access.sql` is new in phase 4).
-6. Set `COFOUNDER_PUBLIC_URL` to the production address so OAuth and the MCP
+7. Set `COFOUNDER_PUBLIC_URL` to the production address so OAuth and the MCP
    resource URI use one canonical origin.
 
 ## Roadmap
