@@ -16,6 +16,8 @@ const TABS: { id: TabId; label: string }[] = [
 ];
 
 const ENV_VAR = "COFOUNDER_API_KEY";
+/** Cursor leaves variables whose names end in _KEY, _TOKEN or _SECRET unresolved, so its snippet reads another name. */
+const CURSOR_ENV_VAR = "COFOUNDER_AUTH";
 
 function KeyPill() {
   return (
@@ -92,13 +94,15 @@ export function ConnectAgent({
       mcpServers: {
         cofounder: {
           url: mcp,
-          headers: { Authorization: `Bearer ${secret ?? `\${env:${ENV_VAR}}`}` },
+          headers: { Authorization: `Bearer ${secret ?? `\${env:${CURSOR_ENV_VAR}}`}` },
         },
       },
     },
     null,
     2
   );
+  const cursorOauthJson = JSON.stringify({ mcpServers: { cofounder: { url: mcp } } }, null, 2);
+  const cursorExportLine = `export ${CURSOR_ENV_VAR}="cfk_…"`;
   const curlCompany = `curl ${rest}/company \\\n  -H "Authorization: Bearer ${shellKey}"`;
   const taskBody = JSON.stringify(
     {
@@ -145,7 +149,7 @@ export function ConnectAgent({
       description={
         <>
           Pick the app your agent runs in. Claude.ai and ChatGPT sign in to Cofounder, so they need no key. Claude Code,
-          Codex, Cursor and scripts can use an API key, and Claude Code and Codex can also sign in.
+          Codex, Cursor and scripts can use an API key, and Claude Code, Codex and Cursor can also sign in.
         </>
       }
     >
@@ -249,22 +253,28 @@ export function ConnectAgent({
         )}
 
         {tab === "chatgpt" && (
-          <Option title="Add an MCP app" badge={<SignInPill />}>
+          <Option title="Add a custom MCP server" badge={<SignInPill />}>
             <Steps>
               <li>
-                In ChatGPT settings, open <strong>Apps</strong>, then <strong>Advanced settings</strong>, and turn on{" "}
-                <strong>Developer mode</strong>.
+                In ChatGPT on the web, open <strong>Plugins</strong> (chatgpt.com/plugins), choose the plus button, then{" "}
+                <strong>Add custom MCP server</strong>.
               </li>
               <li>
                 <span>
-                  Create an app named <strong>Cofounder</strong> with this MCP server URL and{" "}
-                  <strong>OAuth</strong> authentication:
+                  Name it <strong>Cofounder</strong>, paste this as the <strong>Server URL</strong> and pick{" "}
+                  <strong>OAuth</strong> for authentication:
                 </span>
                 <div className="mt-1.5 max-w-xl">
                   <CopyField value={mcp} what="the MCP server URL" />
                 </div>
               </li>
-              <li>Sign in to Cofounder, then pick {companyName} and the access to give.</li>
+              <li>
+                Accept the warning, choose <strong>Create as a plugin</strong>, then install the plugin. Sign in to
+                Cofounder when asked, and pick {companyName} and the access to give.
+              </li>
+              <li>
+                In a chat, type <InlineCode>@</InlineCode> and choose Cofounder.
+              </li>
             </Steps>
             <Note>No key needed. ChatGPT shows up under Connected apps below once you’re signed in.</Note>
           </Option>
@@ -286,20 +296,32 @@ export function ConnectAgent({
         )}
 
         {tab === "cursor" && (
-          <Option title="With an API key" badge={<KeyPill />}>
-            <Note>
-              Add this to <InlineCode>~/.cursor/mcp.json</InlineCode> (or <InlineCode>.cursor/mcp.json</InlineCode> in a
-              project).{" "}
-              {secret ? (
-                <>It includes your new key “{newKey?.name}”.</>
-              ) : (
-                <>
-                  Cursor reads the key from the <InlineCode>{ENV_VAR}</InlineCode> environment variable.
-                </>
-              )}
-            </Note>
-            <CodeBlock caption="~/.cursor/mcp.json" code={cursorJson} what="the Cursor config" />
-          </Option>
+          <>
+            <Option title="Sign in" badge={<SignInPill />}>
+              <Note>
+                Add this to <InlineCode>~/.cursor/mcp.json</InlineCode> (or <InlineCode>.cursor/mcp.json</InlineCode> in
+                a project). Cursor then offers to sign in to Cofounder, where you pick {companyName} and the access to
+                give.
+              </Note>
+              <CodeBlock caption="~/.cursor/mcp.json" code={cursorOauthJson} what="the Cursor config" />
+            </Option>
+            <Option title="Or with an API key" badge={<KeyPill />}>
+              <Note>
+                {secret ? (
+                  <>This version includes your new key “{newKey?.name}”.</>
+                ) : (
+                  <>
+                    Create a key below and put it in the <InlineCode>{CURSOR_ENV_VAR}</InlineCode> environment variable.
+                    Cursor skips variables whose names end in <InlineCode>_KEY</InlineCode>,{" "}
+                    <InlineCode>_TOKEN</InlineCode> or <InlineCode>_SECRET</InlineCode>, which is why this one has a
+                    different name.
+                  </>
+                )}
+              </Note>
+              <CodeBlock caption="~/.cursor/mcp.json" code={cursorJson} what="the Cursor config" />
+              {!secret && <CodeBlock caption="Terminal" code={cursorExportLine} what="the export command" />}
+            </Option>
+          </>
         )}
 
         {tab === "rest" && (

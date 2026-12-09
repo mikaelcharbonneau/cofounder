@@ -181,8 +181,9 @@ claude mcp add --transport http cofounder https://<your-domain>/mcp   # then /mc
 **Claude.ai and Claude Desktop**: Settings › Connectors › Add custom connector,
 URL `https://<your-domain>/mcp`, then sign in.
 
-**ChatGPT**: with developer mode on, add a custom app (MCP server) with the URL
-`https://<your-domain>/mcp` and OAuth authentication.
+**ChatGPT** (on the web): Plugins (chatgpt.com/plugins) › plus button › Add
+custom MCP server, Server URL `https://<your-domain>/mcp`, OAuth
+authentication, then Create as a plugin and install it.
 
 **Codex** (`~/.codex/config.toml`)
 
@@ -200,11 +201,16 @@ bearer_token_env_var = "COFOUNDER_API_KEY"
   "mcpServers": {
     "cofounder": {
       "url": "https://<your-domain>/mcp",
-      "headers": { "Authorization": "Bearer ${env:COFOUNDER_API_KEY}" }
+      "headers": { "Authorization": "Bearer ${env:COFOUNDER_AUTH}" }
     }
   }
 }
 ```
+
+Cursor leaves `${env:NAME}` unresolved when the name ends in `_KEY`, `_TOKEN`
+or `_SECRET` (a known issue as of December 2026), so put the key in a variable
+with another name, such as `COFOUNDER_AUTH`. Or leave `headers` out and sign in
+when Cursor asks.
 
 ### REST examples
 
@@ -274,11 +280,17 @@ Each database test file creates and drops its own `cofounder_test_*` database.
    preview domains) to the redirect URLs.
 5. For the 6-digit email code, include `{{ .Token }}` in Supabase's "Magic Link"
    email template. Without it, people sign in with the link instead.
-6. Apply `supabase/migrations/` to the project. The earlier ones are already
-   applied to the current project; `20261209100000_api_access.sql` (phase 4)
-   still has to be.
-7. Set `COFOUNDER_PUBLIC_URL` to the production address so OAuth and the MCP
-   resource URI use one canonical origin.
+6. Apply `supabase/migrations/` to the project. All of them, up to
+   `20261209100000_api_access.sql` (phase 4), are applied to the current
+   project.
+7. Outside agents connect to the production domain. Under Vercel's Standard
+   Protection that domain is public, and Vercel Authentication covers only
+   preview and per-deployment URLs, so `/mcp`, `/api/v1`, `/api/oauth` and
+   `/.well-known` answer there without a Vercel login. If you switch the
+   project to protect all deployments, agents can no longer reach them.
+8. Optional: set `COFOUNDER_PUBLIC_URL` to the production address to pin OAuth
+   and the MCP resource URI to one canonical origin. Without it they follow
+   the domain of each request.
 
 ## Roadmap
 
