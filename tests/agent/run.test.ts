@@ -277,11 +277,17 @@ describe("runAgent tool loop", () => {
     }
     const search = body.tools.find((t: { name: string }) => t.name === "web_search");
     assert.equal(search.type, "web_search_20260318");
-    for (const t of body.tools.filter((x: { name: string }) => x.name !== "web_search")) {
-      assert.equal(t.strict, true, `${t.name} is strict`);
+    const custom = body.tools.filter((x: { name: string }) => x.name !== "web_search");
+    for (const t of custom) {
       assert.equal(t.input_schema.type, "object");
       assert.equal(t.input_schema.additionalProperties, false);
     }
+    // The API allows at most 16 union-typed parameters across strict tools.
+    const strictUnions = custom
+      .filter((t: { strict?: boolean }) => t.strict)
+      .reduce((n: number, t: { input_schema: unknown }) => n + (JSON.stringify(t.input_schema).match(/"anyOf"/g)?.length ?? 0), 0);
+    assert.ok(strictUnions <= 16, `strict tools send ${strictUnions} union params`);
+    assert.ok(custom.filter((t: { strict?: boolean }) => t.strict).length >= 10, "most tools are strict");
 
     // No history yet (the welcome turn is the assistant's), so one user message.
     assert.equal(body.messages.length, 1);
