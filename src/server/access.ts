@@ -13,3 +13,10 @@ export async function requireMember(db: Db, userId: string, companyId: string): 
   if (!row) throw new HttpError(404, "Company not found.");
   return row.role as MemberRole;
 }
+
+/** Plans and payments are managed by a company's owners and admins. */
+export function requireBillingManager(role: MemberRole) {
+  if (role === "member") {
+    throw new HttpError(403, "Only the company's owner or an admin can change its plan or payments.", "forbidden");
+  }
+}

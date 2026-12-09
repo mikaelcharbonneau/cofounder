@@ -269,7 +269,6 @@ describe("applyWorkspacePatch", () => {
         company: {
           name: "Fields Co Renamed",
           goalCurrent: 4,
-          plan: "Scale",
           monthlyBudgetCents: 12345,
           autoTopUp: { enabled: true, thresholdCents: 100, amountCents: 900 },
         },
@@ -278,21 +277,25 @@ describe("applyWorkspacePatch", () => {
     const w = await loadWorkspace(db.sql, id);
     assert.equal(w.name, "Fields Co Renamed");
     assert.equal(w.goalCurrent, 4);
-    assert.equal(w.plan, "Scale");
     assert.equal(w.monthlyBudgetCents, 12345);
     assert.deepEqual(w.autoTopUp, { enabled: true, thresholdCents: 100, amountCents: 900 });
-    // Changing plan through a patch does not grant credit.
     assert.equal(w.creditsCents, PLANS.Starter.includedCreditCents);
     assert.equal(w.slug, "fields-co", "renaming keeps the slug");
+  });
+
+  test("the plan can't be changed by a patch: it follows billing", () => {
+    const parsed = workspacePatchSchema.safeParse({ company: { plan: "Scale" } });
+    assert.equal(parsed.success, false);
   });
 
   test("ignores server-owned fields even if a caller skips validation", async () => {
     const id = await createCompany(db.sql, owner, input({ name: "Sneaky Co" }));
     await applyWorkspacePatch(db.sql, id, {
-      company: { name: "Sneaky", creditsCents: 1e9, slug: "x", isDemo: true } as unknown as WorkspacePatch["company"],
+      company: { name: "Sneaky", creditsCents: 1e9, slug: "x", isDemo: true, plan: "Scale" } as unknown as WorkspacePatch["company"],
     });
     const w = await loadWorkspace(db.sql, id);
     assert.equal(w.name, "Sneaky");
+    assert.equal(w.plan, "Starter");
     assert.equal(w.creditsCents, PLANS.Starter.includedCreditCents);
     assert.equal(w.slug, "sneaky-co");
   });
