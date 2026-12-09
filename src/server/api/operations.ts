@@ -74,7 +74,25 @@ const AGENT_TOOL_META: Record<string, AgentToolMeta> = {
   draft_social_post: { title: "Draft a social post for approval", scope: "write", needsApproval: true },
   propose_ad_campaign: { title: "Propose an ad campaign for approval", scope: "write", needsApproval: true },
   propose_domain: { title: "Propose a domain purchase for approval", scope: "write", needsApproval: true },
+  // Mail tools (phase 2); listed here so they are described well once they exist.
+  read_mail_thread: { title: "Read an email thread", scope: "read", idempotent: true },
+  draft_reply: { title: "Draft an email reply for approval", scope: "write", needsApproval: true },
 };
+
+/**
+ * A tool added to the agent without an entry above still works from outside:
+ * it is treated as a write (so read-only credentials can't call it) that may
+ * overwrite records, and it shows an approval badge when it prepares one.
+ */
+function defaultMeta(name: string): AgentToolMeta {
+  const words = name.replace(/_/g, " ").trim();
+  return {
+    title: words.charAt(0).toUpperCase() + words.slice(1),
+    scope: "write",
+    destructive: true,
+    needsApproval: /^(draft|propose)_/.test(name),
+  };
+}
 
 function annotations(meta: AgentToolMeta): OperationAnnotations {
   return {
@@ -88,8 +106,7 @@ function annotations(meta: AgentToolMeta): OperationAnnotations {
 }
 
 const agentOperations: Operation[] = AGENT_TOOLS.map((tool) => {
-  const meta = AGENT_TOOL_META[tool.name];
-  if (!meta) throw new Error(`Add ${tool.name} to AGENT_TOOL_META in src/server/api/operations.ts.`);
+  const meta = AGENT_TOOL_META[tool.name] ?? defaultMeta(tool.name);
   return {
     name: tool.name,
     title: meta.title,
