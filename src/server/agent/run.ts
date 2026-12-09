@@ -14,6 +14,8 @@ import { loadWorkspace } from "../workspace";
 import { SYSTEM_PROMPT, workspaceContext } from "./prompt";
 import { emptyUsage, usageCostCents, type UsageTotals } from "./pricing";
 import { newId, runTool, toolActivity, toolDefinitions, type ToolContext } from "./tools";
+import { WorkloadIdentityError } from "@anthropic-ai/sdk/lib/credentials/types";
+import { agentAuthMode, agentClient } from "./client";
 
 type BetaMessageParam = Anthropic.Beta.Messages.BetaMessageParam;
 type BetaContentBlock = Anthropic.Beta.Messages.BetaContentBlock;
@@ -46,8 +48,9 @@ function agentEffort(): "low" | "medium" | "high" | "xhigh" | "max" {
   return value === "low" || value === "high" || value === "xhigh" || value === "max" ? value : "medium";
 }
 
+/** True when the server has a way to sign in to Claude (API key or federation). */
 export function agentConfigured() {
-  return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+  return agentAuthMode() !== "none";
 }
 
 /** Earlier chat as plain text; tool cards become a one-line summary. */
@@ -85,9 +88,24 @@ function textOf(content: BetaContentBlock[]): string {
     .trim();
 }
 
+/** The identity-token exchange failed, or Vercel gave the function no token. */
+function isSignInError(error: unknown) {
+  return (
+    error instanceof WorkloadIdentityError ||
+    error instanceof Anthropic.CredentialsError ||
+    (error instanceof Error && error.name === "VercelOidcTokenError")
+  );
+}
+
 function describeError(error: unknown): string {
   if (error instanceof Anthropic.AuthenticationError) {
-    return "The agent's Anthropic API key was rejected. Check ANTHROPIC_API_KEY in the deployment settings.";
+    return agentAuthMode() === "federation"
+      ? "Claude didn't accept this deployment's sign-in. Check the federation rule in Claude Console › Workload identity."
+      : "The agent's Anthropic API key was rejected. Check ANTHROPIC_API_KEY in the deployment settings.";
+  }
+  if (isSignInError(error)) {
+    console.error("[agent] Claude sign-in failed:", (error as Error).message);
+    return "I couldn't sign in to Claude with this deployment's identity. Check the federation settings (rule, organization and service account IDs) and Claude Console › Workload identity › history.";
   }
   if (error instanceof Anthropic.RateLimitError) {
     return "Claude is rate-limiting requests right now. Try again in a minute.";
@@ -157,7 +175,7 @@ export async function* runAgent(opts: RunAgentOptions): AsyncGenerator<AgentEven
 
     const spent = before.monthlySpend.agentsCents + before.monthlySpend.toolsCents + before.monthlySpend.hostingCents;
     const blocker = !opts.client && !agentConfigured()
-      ? "I'm not connected to Claude yet. Add ANTHROPIC_API_KEY to the deployment's environment variables, then send this again."
+      ? "I'm not connected to Claude yet. Connect the deployment with Workload Identity Federation (or add ANTHROPIC_API_KEY), then send this again."
       : before.creditsCents <= 0
         ? "You're out of agent credit. Add funds in Wallet and I'll pick this up."
         : spent >= before.monthlyBudgetCents
@@ -169,7 +187,7 @@ export async function* runAgent(opts: RunAgentOptions): AsyncGenerator<AgentEven
       return;
     }
 
-    const client = opts.client ?? new Anthropic({ maxRetries: 2, timeout: 120_000 });
+    const client = opts.client ?? agentClient();
     const ctx: ToolContext = {
       db: sql,
       companyId,

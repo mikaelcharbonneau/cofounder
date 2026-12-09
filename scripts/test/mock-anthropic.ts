@@ -9,6 +9,11 @@
  * ANTHROPIC_BASE_URL. Requests with neither auth header get a 401. It never
  * talks to the real API.
  *
+ * It also answers the Workload Identity Federation token exchange,
+ * `POST /v1/oauth/token` (jwt-bearer grant): any assertion except the string
+ * `reject` gets a mock access token valid for 10 minutes. Exchanges are
+ * recorded in `tokenExchanges`, not in `requests`.
+ *
  * Standalone (for the app or E2E tests):
  *
  *   node --import tsx scripts/test/mock-anthropic.ts --port 4010
@@ -80,6 +85,8 @@ export interface MockAnthropic {
   url: string;
   port: number;
   requests: RecordedRequest[];
+  /** Bodies of `POST /v1/oauth/token` calls (federation token exchanges). */
+  tokenExchanges: Record<string, unknown>[];
   /** Replace the script; the request counter restarts at 0. */
   setScript: (script: MockScript) => void;
   close: () => Promise<void>;
@@ -187,6 +194,7 @@ export async function startMockAnthropic(
   opts: { port?: number; host?: string; log?: boolean } = {}
 ): Promise<MockAnthropic> {
   const requests: RecordedRequest[] = [];
+  const tokenExchanges: Record<string, unknown>[] = [];
   let current = script;
   let counter = 0;
 
@@ -197,6 +205,22 @@ export async function startMockAnthropic(
     };
     try {
       const url = new URL(req.url ?? "/", "http://mock");
+      if (req.method === "POST" && url.pathname === "/v1/oauth/token") {
+        let grant: Record<string, unknown> = {};
+        try {
+          grant = JSON.parse(await readBody(req));
+        } catch {
+          // fall through to the 400 below
+        }
+        tokenExchanges.push(grant);
+        if (grant.grant_type !== "urn:ietf:params:oauth:grant-type:jwt-bearer" || !grant.assertion || !grant.federation_rule_id || !grant.organization_id) {
+          return send(400, { error: "invalid_request", error_description: "Missing jwt-bearer grant fields" });
+        }
+        if (grant.assertion === "reject") {
+          return send(401, { error: "invalid_grant", error_description: "Identity token does not match the federation rule" });
+        }
+        return send(200, { access_token: `sk-ant-oat01-mock-${tokenExchanges.length}`, token_type: "Bearer", expires_in: 600 });
+      }
       if (req.method !== "POST" || url.pathname !== "/v1/messages") {
         return send(404, { type: "error", error: { type: "not_found_error", message: `No mock for ${req.method} ${url.pathname}` } });
       }
@@ -256,6 +280,7 @@ export async function startMockAnthropic(
     url: `http://${opts.host ?? "127.0.0.1"}:${port}`,
     port,
     requests,
+    tokenExchanges,
     setScript: (next) => {
       current = next;
       counter = 0;

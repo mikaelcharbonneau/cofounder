@@ -9,6 +9,7 @@ import { createCompanySchema } from "../../src/lib/schemas";
 import { PLANS } from "../../src/lib/plans";
 import { runAgent, type AgentEvent } from "../../src/server/agent/run";
 import { usageCostCents } from "../../src/server/agent/pricing";
+import { resetAgentClient } from "../../src/server/agent/client";
 import { resolveApproval } from "../../src/server/approvals";
 import { createCompany, loadChat, loadWorkspace } from "../../src/server/workspace";
 import {
@@ -29,12 +30,23 @@ let mock: MockAnthropic;
 let user: { id: string; email: string; name: string };
 let companyId: string;
 const savedEnv: Record<string, string | undefined> = {};
+const FEDERATION_KEYS = [
+  "ANTHROPIC_FEDERATION_RULE_ID",
+  "ANTHROPIC_ORGANIZATION_ID",
+  "ANTHROPIC_SERVICE_ACCOUNT_ID",
+  "ANTHROPIC_WORKSPACE_ID",
+  "ANTHROPIC_IDENTITY_TOKEN",
+  "ANTHROPIC_IDENTITY_TOKEN_FILE",
+  "VERCEL_OIDC_TOKEN",
+  "VERCEL_OIDC_TOKEN_FILE",
+];
 const ENV_KEYS = [
   "ANTHROPIC_API_KEY",
   "ANTHROPIC_AUTH_TOKEN",
   "ANTHROPIC_BASE_URL",
   "COFOUNDER_AGENT_MODEL",
   "COFOUNDER_AGENT_EFFORT",
+  ...FEDERATION_KEYS,
 ];
 
 before(async () => {
@@ -58,7 +70,10 @@ beforeEach(async () => {
   delete process.env.ANTHROPIC_AUTH_TOKEN;
   delete process.env.COFOUNDER_AGENT_MODEL;
   delete process.env.COFOUNDER_AGENT_EFFORT;
+  for (const k of FEDERATION_KEYS) delete process.env[k];
+  resetAgentClient();
   mock.requests.length = 0;
+  mock.tokenExchanges.length = 0;
   mock.setScript([]);
   companyId = await createCompany(
     db.sql,
@@ -542,5 +557,75 @@ describe("runAgent refusals and failures", () => {
     const [txn] = await usageTxns();
     assert.ok(Math.abs(Number(txn.amount_cents) + cost) < 1e-4);
     assert.equal((await companyRow()).agent_run_started_at, null);
+  });
+});
+
+describe("runAgent with Workload Identity Federation", () => {
+  // A fake JWT: the mock only checks that an assertion is present.
+  const JWT = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.sig";
+
+  function useFederation(extra: Record<string, string> = {}) {
+    delete process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_FEDERATION_RULE_ID = "fdrl_test";
+    process.env.ANTHROPIC_ORGANIZATION_ID = "00000000-0000-0000-0000-000000000001";
+    process.env.ANTHROPIC_SERVICE_ACCOUNT_ID = "svac_test";
+    Object.assign(process.env, extra);
+  }
+
+  test("exchanges the identity token once and reuses the access token across runs", async () => {
+    useFederation({ ANTHROPIC_IDENTITY_TOKEN: JWT });
+    mock.setScript(() => reply([text("Signed in.")]));
+
+    const first = await run("Hello");
+    assert.equal(first.done.error, undefined);
+    const second = await run("Again");
+    assert.equal(second.done.error, undefined);
+
+    assert.equal(mock.tokenExchanges.length, 1, "one exchange serves both runs");
+    assert.deepEqual(mock.tokenExchanges[0], {
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: JWT,
+      federation_rule_id: "fdrl_test",
+      organization_id: "00000000-0000-0000-0000-000000000001",
+      service_account_id: "svac_test",
+    });
+    assert.equal(mock.requests.length, 2);
+    for (const request of mock.requests) {
+      assert.equal(request.headers.authorization, "Bearer sk-ant-oat01-mock-1");
+      assert.equal(request.headers["x-api-key"], undefined);
+      assert.match(String(request.headers["anthropic-beta"]), /oauth-2025-04-20/);
+    }
+  });
+
+  test("on Vercel the deployment's OIDC token is the identity token", async () => {
+    const part = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    const vercelJwt = `${part({ alg: "RS256" })}.${part({ exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
+    useFederation({ VERCEL_OIDC_TOKEN: vercelJwt, ANTHROPIC_WORKSPACE_ID: "wrkspc_test" });
+    mock.setScript([reply([text("Hi from Vercel.")])]);
+    const { done } = await run("Hello");
+    assert.equal(done.error, undefined);
+    assert.equal(mock.tokenExchanges.length, 1);
+    assert.equal(mock.tokenExchanges[0].assertion, vercelJwt);
+    assert.equal(mock.tokenExchanges[0].workspace_id, "wrkspc_test");
+  });
+
+  test("a rejected identity token is explained and nothing is charged", async (t) => {
+    t.mock.method(console, "error", () => {});
+    useFederation({ ANTHROPIC_IDENTITY_TOKEN: "reject" });
+    mock.setScript([reply([text("Should not be reached.")])]);
+    const { done } = await run("Hello");
+    assert.match(done.error!, /couldn't sign in to Claude/);
+    assert.equal(mock.requests.length, 0, "no Messages request without a token");
+    assert.equal((await usageTxns()).length, 0);
+    assert.equal((await companyRow()).agent_run_started_at, null, "the lease is released");
+  });
+
+  test("an API key left in the environment wins over federation", async () => {
+    useFederation({ ANTHROPIC_IDENTITY_TOKEN: JWT, ANTHROPIC_API_KEY: "test" });
+    mock.setScript([reply([text("Key path.")])]);
+    const { done } = await run("Hello");
+    assert.equal(done.error, undefined);
+    assert.equal(mock.tokenExchanges.length, 0);
+    assert.equal(mock.requests[0].headers.authorization, "Bearer test");
   });
 });
