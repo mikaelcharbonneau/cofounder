@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { createCompanySchema } from "../../src/lib/schemas";
 import { createApiKey, issueTokenPair } from "../../src/server/api/credentials";
+import { OPERATIONS } from "../../src/server/api/operations";
 import { handleMcpMethodNotAllowed, handleMcpOptions, handleMcpPost } from "../../src/server/mcp/handler";
 import { createCompany, loadChat } from "../../src/server/workspace";
 import { createTestDatabase, createUser, type TestDatabase } from "../helpers/db";
@@ -311,7 +312,10 @@ describe("what a credential may do", () => {
   test("a read-only key sees only read tools and cannot write", async () => {
     const list = result((await legacy("tools/list", {}, { token: readKey })).body);
     const names = (list.tools as { name: string }[]).map((t) => t.name);
-    assert.deepEqual(names, ["get_company", "get_record", "list_approvals", "list_records", "read_file"]);
+    // The lookups come first; the rest follows the agent's own tools, read ones only.
+    assert.deepEqual(names.slice(0, 5), ["get_company", "get_record", "list_approvals", "list_records", "read_file"]);
+    assert.deepEqual(names, OPERATIONS.filter((op) => op.scope === "read").map((op) => op.name));
+    for (const write of ["create_task", "write_file", "draft_email", "propose_domain"]) assert.ok(!names.includes(write), write);
     const call = result(
       (
         await legacy(
