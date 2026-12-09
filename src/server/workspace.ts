@@ -23,6 +23,7 @@ import { PLANS } from "../lib/plans";
 import { COLLECTIONS, JSON_COLUMNS, type CollectionDef } from "./collections";
 import type { Db, Sql } from "./db";
 import { HttpError } from "./errors";
+import { billingMode } from "./billing/config";
 import { mailboxInfo } from "./mail/mailbox";
 import { mergeMailUpserts } from "./mail/merge";
 
@@ -243,7 +244,6 @@ const COMPANY_COLUMNS: Record<string, string> = {
   goalUnit: "goal_unit",
   goalDeadline: "goal_deadline",
   statusSummary: "status_summary",
-  plan: "plan",
   monthlyBudgetCents: "monthly_budget_cents",
   autoTopUp: "auto_top_up",
 };
@@ -332,7 +332,9 @@ async function insertCompanyRow(
   throw new HttpError(409, "Could not pick a unique address for this company. Try another name.");
 }
 
+/** Free starting credit exists only with simulated billing; with Stripe the plan's credit comes from its paid invoice. */
 async function grantCredit(db: Db, companyId: string, cents: number, note: string, userId: string) {
+  if (billingMode() !== "simulated") return;
   await db`update companies set credits_cents = credits_cents + ${cents} where id = ${companyId}`;
   await db`
     insert into wallet_transactions (company_id, kind, amount_cents, note, created_by)

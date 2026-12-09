@@ -15,8 +15,9 @@ export const DEV_AUTH_COOKIE = "cf_dev_user";
 
 /**
  * Who is signing in may be limited with COFOUNDER_ALLOWED_EMAILS, a comma list
- * of addresses and @domains. Keep it set until billing is real (phase 3): the
- * agent spends from your Anthropic account.
+ * of addresses and @domains. Without Stripe billing keep it set: the agent
+ * spends from your Anthropic account. With Stripe the agent only runs on paid
+ * credit, so it can be left empty.
  */
 export function isEmailAllowed(email: string, raw = process.env.COFOUNDER_ALLOWED_EMAILS): boolean {
   const list = (raw ?? "")

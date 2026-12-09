@@ -233,7 +233,10 @@ export const COLLECTION_SCHEMAS = {
 export type CollectionKey = keyof typeof COLLECTION_SCHEMAS;
 export const COLLECTION_KEYS = Object.keys(COLLECTION_SCHEMAS) as CollectionKey[];
 
-/** Company fields a member may change from the apps. Credits and spend are server-owned. */
+/**
+ * Company fields a member may change from the apps. Credits and spend are
+ * server-owned, and the plan changes only through billing (Wallet).
+ */
 export const EDITABLE_COMPANY_FIELDS = [
   "name",
   "domain",
@@ -246,7 +249,6 @@ export const EDITABLE_COMPANY_FIELDS = [
   "goalUnit",
   "goalDeadline",
   "statusSummary",
-  "plan",
   "monthlyBudgetCents",
   "autoTopUp",
 ] as const satisfies readonly (keyof CompanyWorkspace)[];
@@ -266,7 +268,6 @@ export const companyFieldsSchema = z
     goalUnit: label,
     goalDeadline: label,
     statusSummary: medium,
-    plan: z.enum(["Starter", "Scale"]),
     monthlyBudgetCents: z.number().int().min(0).max(100_000_000),
     autoTopUp: z.object({
       enabled: z.boolean(),
