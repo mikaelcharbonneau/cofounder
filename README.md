@@ -17,6 +17,7 @@ Social and Ads, with a chat on the left that works across all of them.
 | Email | **Real** once Resend is configured (see below): each company gets `<slug>@MAIL_DOMAIN`, approved emails and Mail app sends go out through Resend, and replies arrive by webhook into the right thread. Without it, sends are recorded and labelled simulated. The demo company never sends real mail |
 | Posting, ads, buying domains | **Simulated.** Approving marks the item done and says so; nothing leaves the app yet |
 | Money | **Stripe** (phase 3). Each company subscribes to Starter ($20/mo, includes $12 of agent credit) or Scale ($200/mo, includes $120) through Stripe Checkout; every paid month adds the included credit. Top-ups and auto-recharge buy more. Agent usage is metered at real token prices and deducted. Without Stripe keys, local development simulates billing |
+| Your own agents (phase 4) | API keys, OAuth connectors, an MCP server at `/mcp` and a REST API at `/api/v1`, so Claude, ChatGPT, Codex or Cursor can run the company. See below |
 
 ## How it fits together
 
@@ -27,6 +28,9 @@ Social and Ads, with a chat on the left that works across all of them.
   `src/server/agent/` (Messages API tool loop with prompt caching, server-side
   fallback and a per-company run lock; the monthly budget is checked before a
   run, and credit before and during it).
+- `src/server/api/**` and `src/server/mcp/**`: API keys, the REST API and the
+  MCP server for your own agents (phase 4). `src/server/oauth/**`: the OAuth
+  sign-in that connectors such as Claude.ai and ChatGPT use.
 - `src/lib/store.tsx`: browser store. Loads `/api/workspace`, applies edits
   optimistically and saves the changed records in order.
 - `supabase/migrations/`: schema. Row-level security limits the Supabase Data
@@ -123,12 +127,120 @@ How it works (`src/server/mail/`):
   (`merge.ts`), so a stale copy can't drop a received message.
 - At most `MAIL_DAILY_LIMIT` (default 100) emails per company per 24 hours.
 
+## Use it from your own agent (phase 4)
+
+Your own agent can run the company: Claude (Claude Code, Claude.ai, Claude
+Desktop), ChatGPT, Codex, Cursor or a script. It gets the same tools as the
+built-in agent, plus `get_company`, `get_record` and `list_approvals`. The
+rules don't change: anything that would send, publish, launch ads or buy a
+domain only prepares a draft and an approval card, and only a person can
+approve it, in the dashboard's chat. Approvals cannot be resolved through the
+API.
+
+| Endpoint | What |
+| --- | --- |
+| `https://<your-domain>/mcp` | MCP server (Streamable HTTP, stateless). Speaks 2026-07-28 (per-request `_meta`, `server/discover`) and the older 2025-03-26 to 2025-11-25 revisions (`initialize` handshake, no session) |
+| `https://<your-domain>/api/v1` | REST API: `GET /company`, `GET /approvals`, `GET /{app}` and `GET /{app}/{id}` for tasks, contacts, mail, conversations, files, meetings, social_posts, ad_campaigns, roadmap, domains and sales, `GET /tools` and `POST /tools/{name}` |
+
+**Credentials.** Each one belongs to one company and acts as the member who
+made it; removing someone from the company cuts off their keys and connectors.
+Access is *read* or *read and write*.
+
+- **API keys** (`cfk_…`): create them on the Developer page (the “MCP & API”
+  button in the workspace header, `/os/developer`). The key is shown once; the server keeps a hash. Send it as
+  `Authorization: Bearer <key>`.
+- **OAuth**: connectors that sign in (Claude.ai, Claude Desktop, ChatGPT,
+  `codex mcp login`, Claude Code's `/mcp`) find the sign-in through the
+  `WWW-Authenticate` header of the 401 and `/.well-known/oauth-protected-resource`.
+  The person picks the company and the access, and can disconnect the app on the
+  Developer page. This deployment is its own authorization server
+  (`/.well-known/oauth-authorization-server`): authorization endpoint
+  `/api/oauth/authorize` (consent at `/os/oauth/authorize`), token
+  `/api/oauth/token`, revocation `/api/oauth/revoke`. Clients register with a
+  Client ID Metadata Document or Dynamic Client Registration
+  (`/api/oauth/register`); PKCE (S256) is required, refresh tokens rotate, and
+  tokens are bound to this server (RFC 8707).
+
+Every request is logged on the Developer page. Each credential may make 120
+requests a minute (`COFOUNDER_API_RATE_LIMIT`).
+
+### Connect a client
+
+Keep the key in an environment variable, for example
+`export COFOUNDER_API_KEY=cfk_…`.
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http cofounder https://<your-domain>/mcp \
+  --header "Authorization: Bearer $COFOUNDER_API_KEY"
+# or sign in with OAuth instead of a key:
+claude mcp add --transport http cofounder https://<your-domain>/mcp   # then /mcp › cofounder › Authenticate
+```
+
+**Claude.ai and Claude Desktop**: Settings › Connectors › Add custom connector,
+URL `https://<your-domain>/mcp`, then sign in.
+
+**ChatGPT**: with developer mode on, add a custom app (MCP server) with the URL
+`https://<your-domain>/mcp` and OAuth authentication.
+
+**Codex** (`~/.codex/config.toml`)
+
+```toml
+[mcp_servers.cofounder]
+url = "https://<your-domain>/mcp"
+bearer_token_env_var = "COFOUNDER_API_KEY"
+# or leave the line above out and run: codex mcp login cofounder
+```
+
+**Cursor** (`~/.cursor/mcp.json` or `.cursor/mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "cofounder": {
+      "url": "https://<your-domain>/mcp",
+      "headers": { "Authorization": "Bearer ${env:COFOUNDER_API_KEY}" }
+    }
+  }
+}
+```
+
+### REST examples
+
+```bash
+API=https://<your-domain>/api/v1
+AUTH="Authorization: Bearer $COFOUNDER_API_KEY"
+
+curl -H "$AUTH" $API/company                      # goal, status, wallet, counts, pending approvals
+curl -H "$AUTH" "$API/contacts?query=brooklyn&limit=20"
+curl -H "$AUTH" $API/tools                        # every tool with its JSON Schema
+curl -H "$AUTH" -H "Content-Type: application/json" -X POST $API/tools/create_task \
+  -d '{"title":"Write the FAQ","category":"Product","status":"Open","owner":"Agent task","detail":"Ten questions."}'
+curl -H "$AUTH" -H "Content-Type: application/json" -X POST $API/tools/draft_email \
+  -d '{"to_name":"Dana","to_email":"dana@example.com","subject":"Wholesale?","body":"Hi Dana, …"}'
+curl -H "$AUTH" "$API/approvals?status=pending"   # the draft waits here until you approve it in the chat
+```
+
+Tool arguments that accept `null` may be left out. Errors are JSON
+`{ "error", "code" }`: 401 bad or missing credential, 403 read-only
+credential, 400 invalid arguments, 404 unknown tool or record, 422 the tool
+refused (for example an unknown id), 429 rate limited.
+
+### Settings for production
+
+| Variable | What |
+| --- | --- |
+| `COFOUNDER_PUBLIC_URL` | The canonical address, such as `https://app.example.com`. Used for the MCP resource URI, the OAuth issuer and the snippets. Without it, the request's own origin is used |
+| `COFOUNDER_API_RATE_LIMIT` | Requests a minute per key or connector (default 120) |
+| `COFOUNDER_MCP_ALLOWED_ORIGINS` | Browser origins (comma separated) allowed to call `/mcp` directly, for example `http://localhost:6274` for the MCP Inspector. Other `Origin` headers get 403 |
+
 ## Tests
 
 ```bash
 npm test            # everything (needs Postgres at 127.0.0.1:54329, or set TEST_PG_URL)
 npm run test:unit   # no database needed
-npm run test:db     # schema, data layer, approvals, row-level security
+npm run test:db     # schema, data layer, approvals, row-level security, API keys, MCP, REST
 npm run test:agent  # agent loop against the mock Anthropic API
 ```
 
@@ -162,11 +274,15 @@ Each database test file creates and drops its own `cofounder_test_*` database.
    preview domains) to the redirect URLs.
 5. For the 6-digit email code, include `{{ .Token }}` in Supabase's "Magic Link"
    email template. Without it, people sign in with the link instead.
-6. Apply `supabase/migrations/` to the project (already done for the current
-   project).
+6. Apply `supabase/migrations/` to the project. The earlier ones are already
+   applied to the current project; `20261209100000_api_access.sql` (phase 4)
+   still has to be.
+7. Set `COFOUNDER_PUBLIC_URL` to the production address so OAuth and the MCP
+   resource URI use one canonical origin.
 
 ## Roadmap
 
 Phase 2: real mail (done), files, calendar and texts. Phase 3: Stripe billing (done)
-and payouts. Phase 4: API keys, REST and MCP access for your own agents, Settings.
-Phase 5: domains, social, ads and analytics integrations, routines.
+and payouts. Phase 4 (API keys, REST, MCP and OAuth for your own agents) is in;
+the rest of Settings follows. Phase 5: domains, social, ads and analytics
+integrations, routines.
