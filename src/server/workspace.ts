@@ -9,6 +9,7 @@ import type {
   AppViewId,
   ChatTurn,
   CompanyWorkspace,
+  MailThread,
   RoadmapMilestone,
 } from "../lib/types";
 import {
@@ -23,6 +24,8 @@ import { COLLECTIONS, JSON_COLUMNS, type CollectionDef } from "./collections";
 import type { Db, Sql } from "./db";
 import { HttpError } from "./errors";
 import { billingMode } from "./billing/config";
+import { mailboxInfo } from "./mail/mailbox";
+import { mergeMailUpserts } from "./mail/merge";
 
 type Row = Record<string, unknown>;
 
@@ -199,9 +202,10 @@ export const EMPTY_METRICS: CompanyWorkspace["metrics"] = {
 export async function loadWorkspace(db: Db, companyId: string): Promise<CompanyWorkspace> {
   const [row] = await db`select * from companies where id = ${companyId}`;
   if (!row) throw new HttpError(404, "Company not found.");
-  const [spend, chat, ...lists] = await Promise.all([
+  const [spend, chat, mailbox, ...lists] = await Promise.all([
     monthAgentSpendCents(db, companyId),
     loadChat(db, companyId),
+    mailboxInfo(db, companyId),
     ...COLLECTION_KEYS.map((key) => loadCollection(db, companyId, key)),
   ]);
   const collections = Object.fromEntries(COLLECTION_KEYS.map((key, i) => [key, lists[i]]));
@@ -209,6 +213,7 @@ export async function loadWorkspace(db: Db, companyId: string): Promise<CompanyW
     ...companyFields(row, spend as number),
     ...(collections as Pick<CompanyWorkspace, CollectionKey>),
     chat: chat as ChatTurn[],
+    mailbox: mailbox as CompanyWorkspace["mailbox"],
   };
 }
 
@@ -266,7 +271,9 @@ export async function applyWorkspacePatch(db: Db, companyId: string, patch: Work
       const change = patch.collections?.[key];
       if (!change) continue;
       await removeCollectionItems(tx, companyId, key, change.remove);
-      await upsertCollectionItems(tx, companyId, key, change.upsert);
+      // Mail can change on the server meanwhile (received mail, delivery states).
+      const upsert = key === "mail" ? await mergeMailUpserts(tx, companyId, change.upsert as MailThread[]) : change.upsert;
+      await upsertCollectionItems(tx, companyId, key, upsert);
     }
   };
   if ("begin" in db) await (db as Sql).begin((tx) => run(tx));

@@ -151,6 +151,25 @@ export const RAIL_APP_ORDER: AppViewId[] = [
   "domains",
 ];
 
+/**
+ * Where an outgoing message stands. The server sets it; the apps only show it.
+ * - awaiting_approval: drafted by the agent, sent only if a member approves
+ * - sending: handed to the mail provider, no answer yet
+ * - sent / delivered / delayed: accepted by the provider / by the recipient's server / retrying
+ * - bounced / complained / failed: not delivered, or marked as spam (see statusNote)
+ * - simulated: recorded only, because no mail provider is configured
+ */
+export type MailDeliveryStatus =
+  | "awaiting_approval"
+  | "sending"
+  | "sent"
+  | "delivered"
+  | "delayed"
+  | "bounced"
+  | "complained"
+  | "failed"
+  | "simulated";
+
 export interface MailMessage {
   id: string;
   author: string;
@@ -158,6 +177,17 @@ export interface MailMessage {
   time: string;
   body: string;
   outgoing?: boolean;
+  status?: MailDeliveryStatus;
+  /** Why a message failed or bounced, in the provider's words. */
+  statusNote?: string;
+}
+
+/** The company's own address for sending and receiving mail. */
+export interface CompanyMailbox {
+  /** Null until a mail provider is configured on the server. */
+  address: string | null;
+  /** True when mail really leaves and arrives; false means sends are simulated. */
+  connected: boolean;
 }
 
 export interface MailThread {
@@ -371,6 +401,8 @@ export interface CompanyWorkspace {
     unitsPrev30dTotal: number;
     sources: { name: string; visitors: number; color: string }[];
   };
+  /** Filled by the server on load; absent in older clients' state. */
+  mailbox?: CompanyMailbox;
   mail: MailThread[];
   messages: SmsDmConversation[];
   tasks: CompanyTask[];
