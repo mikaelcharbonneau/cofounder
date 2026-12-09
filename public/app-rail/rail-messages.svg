@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="4 4 32 32" fill="none">
+  <defs>
+    <linearGradient id="green" x1=".171" y1=".03" x2=".829" y2=".97"><stop stop-color="#62F166"/><stop offset="1" stop-color="#14B423"/></linearGradient>
+    <linearGradient id="rear" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#DFFFDD"/><stop offset="1" stop-color="#A4DEA4"/></linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFFFFF"/><stop offset=".28" stop-color="#F6FFF7"/><stop offset=".64" stop-color="#D7F5DA"/><stop offset="1" stop-color="#A8DFAF"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop stop-color="white" stop-opacity=".8"/><stop offset=".3" stop-color="white" stop-opacity="0"/><stop offset=".75" stop-color="black" stop-opacity="0"/><stop offset="1" stop-color="black" stop-opacity=".16"/></linearGradient>
+    <filter id="depth" x="-25%" y="-25%" width="160%" height="180%" color-interpolation-filters="sRGB">
+      <feDropShadow dy="5" stdDeviation="1.5" flood-color="black" flood-opacity=".18"/>
+      <feDropShadow dy="14" stdDeviation="5" flood-color="black" flood-opacity=".15"/>
+    </filter>
+    <path id="bubble" d="M81 0C126 0 162 28 162 66C162 104 130 132 82 132C74 132 67 131 60 130C47 142 35 147 24 147C19 147 20 143 24 138C29 131 32 125 33 120C12 107 0 89 0 66C0 29 35 0 81 0Z"/>
+  </defs>
+  <g transform="translate(4 4) scale(.1185185185)">
+    <rect width="270" height="270" rx="60" fill="url(#green)" stroke="#000000" stroke-opacity=".18" stroke-width="1"/>
+    <rect x="1.5" y="1.5" width="267" height="267" rx="58.5" stroke="url(#rim)" stroke-width="3"/>
+    <g transform="translate(114 46)">
+      <g filter="url(#depth)"><svg width="130" height="118" viewBox="0 0 162 147" overflow="visible"><use href="#bubble" transform="translate(162 0) scale(-1 1)" fill="url(#rear)" stroke="white" stroke-opacity=".5" stroke-width=".8"/></svg></g>
+    </g>
+    <g transform="translate(27 80)" filter="url(#depth)"><use href="#bubble" fill="url(#front)" stroke="white" stroke-opacity=".5" stroke-width=".8"/></g>
+  </g>
+</svg>

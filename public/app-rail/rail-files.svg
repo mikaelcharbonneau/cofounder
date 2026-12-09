@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40" fill="none">
+  <defs>
+    <linearGradient id="back" x1="20" y1="9" x2="20" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6BD0ED"/>
+      <stop offset=".18" stop-color="#46B6DF"/>
+      <stop offset="1" stop-color="#2093C0"/>
+    </linearGradient>
+    <linearGradient id="front" x1="20" y1="14" x2="20" y2="31" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#80D9F3"/>
+      <stop offset=".13" stop-color="#6CCFEF"/>
+      <stop offset=".87" stop-color="#49B3DC"/>
+      <stop offset="1" stop-color="#3BA1C8"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="20" y1="12" x2="20" y2="19" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#DCEFF5"/>
+    </linearGradient>
+    <filter id="shadow" x="2" y="6" width="36" height="31" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dy="1.6" stdDeviation="1.15" flood-color="#153441" flood-opacity=".2"/>
+      <feDropShadow dy=".4" stdDeviation=".3" flood-color="#172E38" flood-opacity=".25"/>
+    </filter>
+    <filter id="lip" x="3" y="12" width="34" height="23" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dy="-.35" stdDeviation=".35" flood-color="#157CA3" flood-opacity=".18"/>
+    </filter>
+  </defs>
+  <g transform="translate(3.2 0) scale(.84 1)">
+  <g filter="url(#shadow)">
+    <path d="M5 12A3 3 0 0 1 8 9H13.5C15.8 9 15.5 11.2 18 11.2H32A3 3 0 0 1 35 14.2V27.5A3 3 0 0 1 32 30.5H8A3 3 0 0 1 5 27.5Z" fill="url(#back)"/>
+    <path d="M8 9.3H13.5C15.7 9.3 15.5 11.5 18 11.5H32" stroke="#C2F3FF" stroke-opacity=".45" stroke-width=".4" stroke-linecap="round"/>
+    <rect x="6" y="12.3" width="28" height="15" rx="1.8" fill="url(#paper)"/>
+    <g filter="url(#lip)">
+      <rect x="5" y="14" width="30" height="17" rx="3" fill="url(#front)"/>
+      <path d="M5.5 16.2C5.8 14.9 6.6 14.3 8 14.3H32C33.4 14.3 34.2 14.9 34.5 16.2" stroke="#CDF6FF" stroke-opacity=".5" stroke-width=".4" stroke-linecap="round"/>
+    </g>
+  </g>
+  </g>
+</svg>
