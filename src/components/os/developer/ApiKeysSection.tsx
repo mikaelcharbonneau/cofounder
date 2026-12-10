@@ -3,12 +3,13 @@
 import React, { useState } from "react";
 import { ArrowUp, KeyRound, Plus, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
+import { BRAND } from "../../../lib/brand";
 import type { ApiKeySummary } from "../../../server/api/credentials";
+import { Badge, EmptyState, btn, inputClass, table } from "../ui";
 import {
   ConfirmButton,
   CopyButton,
-  EmptyState,
-  Pill,
+  EmptyBox,
   Section,
   accessLabel,
   browserTimeZone,
@@ -32,8 +33,7 @@ const EXPIRY_OPTIONS: { value: Expiry; label: string }[] = [
   { value: "365", label: "In 1 year" },
 ];
 
-const fieldClass =
-  "h-9 w-full rounded-[8px] border border-[var(--cf-border)] bg-[var(--cf-well)] px-3 text-[13px] focus:outline-none focus:ring-2 focus:ring-[var(--cf-ring)]";
+const labelClass = "mb-[5px] block text-[12px] font-medium text-[var(--cf-text-80)]";
 
 function keyStatus(key: ApiKeySummary, now: number): "active" | "revoked" | "expired" {
   if (key.revokedAt) return "revoked";
@@ -83,11 +83,11 @@ function CreateKeyForm({ companyId, onCreated }: { companyId: string; onCreated:
     <form
       onSubmit={submit}
       aria-label="Create an API key"
-      className="rounded-[12px] border border-[var(--cf-border-subtle)] bg-[var(--cf-surface)] p-4"
+      className="rounded-[10px] border border-[var(--cf-border-subtle)] bg-[var(--cf-surface-2)] p-3"
     >
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_auto_10rem]">
-        <div>
-          <label htmlFor="api-key-name" className="mb-1 block text-[12px] font-semibold text-[var(--cf-text-80)]">
+      <div className="flex flex-wrap items-end gap-2.5">
+        <div className="min-w-0 flex-[1_1_200px]">
+          <label htmlFor="api-key-name" className={labelClass}>
             Name
           </label>
           <input
@@ -97,13 +97,13 @@ function CreateKeyForm({ companyId, onCreated }: { companyId: string; onCreated:
             onChange={(e) => setName(e.target.value)}
             placeholder="Claude Code on my laptop"
             autoComplete="off"
-            className={fieldClass}
+            className={inputClass}
           />
         </div>
 
-        <fieldset>
-          <legend className="mb-1 block text-[12px] font-semibold text-[var(--cf-text-80)]">Access</legend>
-          <div className="grid h-9 grid-cols-2 gap-1 rounded-[9px] border border-[var(--cf-border-subtle)] bg-[var(--cf-well)] p-0.5">
+        <fieldset className="m-0 min-w-0 flex-[0_1_auto] border-0 p-0">
+          <legend className={`${labelClass} p-0`}>Access</legend>
+          <div className="grid h-10 grid-cols-2 gap-0.5 rounded-[10px] bg-[var(--cf-well)] p-[3px]">
             {(
               [
                 ["read", "Read only"],
@@ -112,10 +112,10 @@ function CreateKeyForm({ companyId, onCreated }: { companyId: string; onCreated:
             ).map(([value, label]) => (
               <label
                 key={value}
-                className={`flex cursor-pointer items-center justify-center whitespace-nowrap rounded-[7px] px-3 text-[12.5px] font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--cf-ring)] ${
+                className={`flex cursor-pointer items-center justify-center whitespace-nowrap rounded-[7px] px-3 text-[12.5px] transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--cf-ring)] ${
                   access === value
-                    ? "bg-[var(--cf-raised)] text-[var(--cf-text)] shadow-xs"
-                    : "text-[var(--cf-text-70)] hover:text-[var(--cf-text)]"
+                    ? "bg-[var(--cf-raised)] font-semibold text-[var(--cf-text)] shadow-[var(--cf-shadow-raised)]"
+                    : "font-medium text-[var(--cf-text-70)] hover:text-[var(--cf-text)]"
                 }`}
               >
                 <input
@@ -132,15 +132,15 @@ function CreateKeyForm({ companyId, onCreated }: { companyId: string; onCreated:
           </div>
         </fieldset>
 
-        <div>
-          <label htmlFor="api-key-expiry" className="mb-1 block text-[12px] font-semibold text-[var(--cf-text-80)]">
+        <div className="min-w-[8rem] flex-[0_1_9rem]">
+          <label htmlFor="api-key-expiry" className={labelClass}>
             Expires
           </label>
           <select
             id="api-key-expiry"
             value={expiry}
             onChange={(e) => setExpiry(e.target.value as Expiry)}
-            className={fieldClass}
+            className={inputClass}
           >
             {EXPIRY_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
@@ -149,27 +149,26 @@ function CreateKeyForm({ companyId, onCreated }: { companyId: string; onCreated:
             ))}
           </select>
         </div>
-      </div>
 
-      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="min-w-0 flex-1 text-[11.5px] leading-relaxed text-[var(--cf-text-50)]">
-          {access === "read"
-            ? "Read only: your agent can look things up but not change anything."
-            : "Read and write: your agent can also create and edit. Anything that needs approval still waits for you."}
-          {timeZone ? ` Times it schedules use your time zone, ${timeZone}.` : ""}
-        </p>
-        <button
-          type="submit"
-          disabled={saving}
-          className="cf-primary-pill inline-flex h-9 shrink-0 items-center justify-center gap-1.5 self-end rounded-full px-4 text-[12.5px] font-medium text-white disabled:opacity-50 sm:self-auto"
-        >
-          <Plus className="size-3.5" aria-hidden="true" />
+        <button type="submit" disabled={saving} className={`${btn.primary} shrink-0`}>
+          <Plus className="size-4" aria-hidden="true" />
           {saving ? "Creating…" : "Create key"}
         </button>
       </div>
 
+      <p className="m-0 mt-2.5 text-[12px] leading-normal text-[var(--cf-text-50)]">
+        {access === "read"
+          ? "Read only: your agent can look things up but not change anything."
+          : "Read and write: your agent can also create and edit. Anything that needs approval still waits for you."}
+        {timeZone ? ` Times it schedules use your time zone, ${timeZone}.` : ""}
+      </p>
+
       {error && (
-        <p role="alert" className="mt-3 rounded-[8px] bg-[var(--cf-red)]/10 px-3 py-2 text-[12.5px] text-[var(--cf-red)]">
+        <p
+          role="alert"
+          className="m-0 mt-2.5 flex items-start gap-1.5 rounded-[8px] bg-[var(--cf-red-soft)] px-3 py-2 text-[12.5px] text-[var(--cf-red)]"
+        >
+          <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           {error}
         </p>
       )}
@@ -189,25 +188,30 @@ function NewKeyCallout({
   onDismiss: () => void;
 }) {
   return (
-    <div className="rounded-[12px] border border-[var(--cf-green)]/30 bg-[var(--cf-green)]/[0.06] p-4">
-      <div className="flex items-start gap-2">
-        <KeyRound className="mt-0.5 size-4 shrink-0 text-[var(--cf-green)]" aria-hidden="true" />
+    <div className="rounded-[10px] border border-[var(--cf-green)]/30 bg-[var(--cf-green-soft)] p-3.5">
+      <div className="flex items-start gap-2.5">
+        <span
+          aria-hidden="true"
+          className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--cf-raised)] text-[var(--cf-green)]"
+        >
+          <KeyRound className="size-4" />
+        </span>
         <div className="min-w-0">
-          <p className="text-[13px] font-semibold">Your new key “{created.key.name}”</p>
-          <p className="mt-0.5 flex items-start gap-1 text-[12px] leading-relaxed text-[var(--cf-amber)]">
+          <p className="m-0 text-[13.5px] font-semibold text-[var(--cf-text)]">Your new key “{created.key.name}”</p>
+          <p className="m-0 mt-0.5 flex items-start gap-1.5 text-[12.5px] leading-normal text-[var(--cf-amber-text)]">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>
-              Copy it now: you won’t see it again. Cofounder keeps only a hash, so if you lose it, revoke it and make
+              Copy it now: you won’t see it again. {BRAND.name} keeps only a hash, so if you lose it, revoke it and make
               another.
             </span>
           </p>
         </div>
       </div>
 
-      <div className="mt-3 flex items-center gap-2 rounded-[9px] border border-[var(--cf-border)] bg-[var(--cf-raised)] py-1 pl-3 pr-1">
+      <div className="mt-3 flex items-center gap-2 rounded-[10px] border border-[var(--cf-border-strong)] bg-[var(--cf-raised)] py-1 pl-3 pr-1">
         <code
           aria-label="API key secret"
-          className="font-mono-cf min-w-0 flex-1 select-all break-all py-1 text-[12.5px]"
+          className="font-mono-cf min-w-0 flex-1 select-all break-all py-1 text-[12.5px] text-[var(--cf-text)]"
         >
           {created.secret}
         </code>
@@ -215,19 +219,11 @@ function NewKeyCallout({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={onUseInSnippets}
-          className="cf-glass-btn inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium"
-        >
+        <button type="button" onClick={onUseInSnippets} className={btn.secondarySm}>
           <ArrowUp className="size-3.5" aria-hidden="true" />
           {filled ? "See it in the setup snippets" : "Fill it into the setup snippets"}
         </button>
-        <button
-          type="button"
-          onClick={onDismiss}
-          className="inline-flex h-8 items-center rounded-full px-3.5 text-[12px] font-medium text-[var(--cf-text-70)] hover:text-[var(--cf-text)]"
-        >
+        <button type="button" onClick={onDismiss} className={btn.ghost}>
           Done, I saved it
         </button>
       </div>
@@ -282,7 +278,6 @@ export function ApiKeysSection({
   return (
     <Section
       id="api-keys"
-      icon={<KeyRound className="size-3.5" />}
       title="API keys"
       description={
         <>
@@ -293,8 +288,21 @@ export function ApiKeysSection({
             : "As an owner or admin, you can revoke anyone’s key."}
         </>
       }
+      action={
+        revokedCount > 0 ? (
+          <label className="inline-flex min-h-8 cursor-pointer items-center gap-[7px] text-[12.5px] text-[var(--cf-text-70)]">
+            <input
+              type="checkbox"
+              checked={!showRevoked}
+              onChange={(e) => setShowRevoked(!e.target.checked)}
+              className="m-0 size-[15px] accent-[var(--cf-accent)]"
+            />
+            Hide {revokedCount} revoked {revokedCount === 1 ? "key" : "keys"}
+          </label>
+        ) : undefined
+      }
     >
-      <div className="space-y-4">
+      <div className="flex flex-col gap-3.5">
         <CreateKeyForm companyId={companyId} onCreated={onCreated} />
 
         {newKey && (
@@ -307,121 +315,125 @@ export function ApiKeysSection({
         )}
 
         {keys.length === 0 ? (
-          <EmptyState icon={<KeyRound className="size-5" />} title="No keys yet">
-            Create one above for Claude Code, Codex, Cursor or a script. Claude.ai and ChatGPT sign in instead, so they
-            don’t need one.
-          </EmptyState>
+          <EmptyBox>
+            <EmptyState icon={<KeyRound className="size-5" />} title="No keys yet">
+              Create one above for Claude Code, Codex, Cursor or a script. Claude.ai and ChatGPT sign in instead, so
+              they don’t need one.
+            </EmptyState>
+          </EmptyBox>
         ) : (
-          <div className="overflow-hidden rounded-[12px] border border-[var(--cf-border-subtle)]">
-            <div className="cf-scroll relative overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-[12.5px]">
-                <caption className="sr-only">API keys for this company</caption>
-                <thead className="whitespace-nowrap bg-[var(--cf-well)] text-[11px] font-semibold uppercase tracking-wide text-[var(--cf-text-50)]">
-                  <tr>
-                    <th scope="col" className="px-3.5 py-2 font-semibold">
-                      Name
-                    </th>
-                    <th scope="col" className="px-3 py-2 font-semibold">
-                      Access
-                    </th>
-                    <th scope="col" className="px-3 py-2 font-semibold">
-                      Created
-                    </th>
-                    <th scope="col" className="px-3 py-2 font-semibold">
-                      Last used
-                    </th>
-                    <th scope="col" className="px-3 py-2 font-semibold">
-                      Expires
-                    </th>
-                    <th scope="col" className="px-3 py-2 font-semibold">
-                      Status
-                    </th>
-                    <th scope="col" className="px-3.5 py-2 text-right font-semibold">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--cf-border-subtle)]">
-                  {visible.map((key) => {
-                    const status = keyStatus(key, now);
-                    const mayRevoke = status !== "revoked" && canManage(role, userId, key.createdBy.id);
-                    const creator = key.createdBy.id === userId ? "you" : key.createdBy.name || key.createdBy.email;
-                    return (
-                      <tr key={key.id} className={status === "active" ? "" : "text-[var(--cf-text-50)]"}>
-                        <td className="max-w-[220px] px-3.5 py-2.5 align-top">
-                          <div className="truncate font-medium text-[var(--cf-text)]" title={key.name}>
-                            {key.name}
-                          </div>
-                          <div className="font-mono-cf text-[11px] text-[var(--cf-text-50)]">{key.prefix}…</div>
-                        </td>
-                        <td className="px-3 py-2.5 align-top">
-                          <Pill tone={key.scopes.includes("write") ? "blue" : "neutral"}>{accessLabel(key.scopes)}</Pill>
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 align-top">
-                          <div title={formatDateTime(key.createdAt)}>{formatDate(key.createdAt)}</div>
-                          <div className="max-w-[160px] truncate text-[11px] text-[var(--cf-text-50)]" title={key.createdBy.email}>
-                            by {creator}
-                          </div>
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 align-top">
-                          {key.lastUsedAt ? (
-                            <span title={formatDateTime(key.lastUsedAt)}>{relativeTime(key.lastUsedAt, now)}</span>
-                          ) : (
-                            <span className="text-[var(--cf-text-50)]">Never</span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 align-top">
-                          {key.expiresAt ? (
-                            <span title={formatDateTime(key.expiresAt)}>{formatDate(key.expiresAt)}</span>
-                          ) : (
-                            <span className="text-[var(--cf-text-50)]">Never</span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 align-top">
-                          {status === "active" && <Pill tone="green">Active</Pill>}
-                          {status === "expired" && <Pill tone="amber">Expired</Pill>}
-                          {status === "revoked" && (
-                            <span title={key.revokedAt ? `Revoked ${formatDateTime(key.revokedAt)}` : undefined}>
-                              <Pill tone="red">Revoked</Pill>
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3.5 py-2 text-right align-top">
-                          {mayRevoke && (
-                            <ConfirmButton
-                              label="Revoke"
-                              confirmLabel="Revoke"
-                              question="Revoke?"
-                              busy={revokingId === key.id}
-                              onConfirm={() => void revoke(key)}
-                            />
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {visible.length === 0 && (
-                    <tr>
-                      <td colSpan={7} className="px-3.5 py-5 text-center text-[12.5px] text-[var(--cf-text-50)]">
-                        No active keys.
+          <div className={table.wrap}>
+            <table className={`${table.table} min-w-[720px]`}>
+              <caption className="sr-only">API keys for this company</caption>
+              <thead>
+                <tr>
+                  <th scope="col" className={table.th}>
+                    Name
+                  </th>
+                  <th scope="col" className={table.th}>
+                    Access
+                  </th>
+                  <th scope="col" className={table.th}>
+                    Created
+                  </th>
+                  <th scope="col" className={table.th}>
+                    Last used
+                  </th>
+                  <th scope="col" className={table.th}>
+                    Expires
+                  </th>
+                  <th scope="col" className={table.th}>
+                    Status
+                  </th>
+                  <th scope="col" className={`${table.th} text-right`}>
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((key) => {
+                  const status = keyStatus(key, now);
+                  const mayRevoke = status !== "revoked" && canManage(role, userId, key.createdBy.id);
+                  const creator = key.createdBy.id === userId ? "you" : key.createdBy.name || key.createdBy.email;
+                  /** Revoked and expired keys read quieter. */
+                  const tone = status === "active" ? "text-[var(--cf-text-80)]" : "text-[var(--cf-text-50)]";
+                  return (
+                    <tr key={key.id} className={table.row}>
+                      <th scope="row" className={`${table.td} max-w-[240px] text-left font-normal`}>
+                        <div
+                          className={`truncate text-[13px] font-semibold ${
+                            status === "active" ? "text-[var(--cf-text)]" : "text-[var(--cf-text-50)]"
+                          }`}
+                          title={key.name}
+                        >
+                          {key.name}
+                        </div>
+                        <div className="font-mono-cf text-[11.5px] text-[var(--cf-text-50)]">{key.prefix}…</div>
+                      </th>
+                      <td className={`${table.td} whitespace-nowrap`}>
+                        <span className={tone}>{accessLabel(key.scopes)}</span>
+                      </td>
+                      <td className={`${table.td} whitespace-nowrap`}>
+                        <div className={tone} title={formatDateTime(key.createdAt)}>
+                          {formatDate(key.createdAt)}
+                        </div>
+                        <div
+                          className="max-w-[160px] truncate text-[11.5px] text-[var(--cf-text-50)]"
+                          title={key.createdBy.email}
+                        >
+                          by {creator}
+                        </div>
+                      </td>
+                      <td className={`${table.td} whitespace-nowrap`}>
+                        {key.lastUsedAt ? (
+                          <span className={tone} title={formatDateTime(key.lastUsedAt)}>
+                            {relativeTime(key.lastUsedAt, now)}
+                          </span>
+                        ) : (
+                          <span className="text-[var(--cf-text-50)]">Never</span>
+                        )}
+                      </td>
+                      <td className={`${table.td} whitespace-nowrap`}>
+                        {key.expiresAt ? (
+                          <span className={tone} title={formatDateTime(key.expiresAt)}>
+                            {formatDate(key.expiresAt)}
+                          </span>
+                        ) : (
+                          <span className="text-[var(--cf-text-50)]">Never</span>
+                        )}
+                      </td>
+                      <td className={table.td}>
+                        {status === "active" && <Badge tone="success">Active</Badge>}
+                        {status === "expired" && <Badge tone="warning">Expired</Badge>}
+                        {status === "revoked" && (
+                          <span title={key.revokedAt ? `Revoked ${formatDateTime(key.revokedAt)}` : undefined}>
+                            <Badge tone="neutral">Revoked</Badge>
+                          </span>
+                        )}
+                      </td>
+                      <td className={`${table.td} text-right`}>
+                        {mayRevoke && (
+                          <ConfirmButton
+                            label="Revoke"
+                            confirmLabel="Revoke"
+                            question="Revoke?"
+                            busy={revokingId === key.id}
+                            onConfirm={() => void revoke(key)}
+                          />
+                        )}
                       </td>
                     </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            {revokedCount > 0 && (
-              <div className="border-t border-[var(--cf-border-subtle)] bg-[var(--cf-well)]/60 px-3.5 py-2">
-                <button
-                  type="button"
-                  aria-expanded={showRevoked}
-                  onClick={() => setShowRevoked((v) => !v)}
-                  className="text-[12px] font-medium text-[var(--cf-blue)] hover:underline"
-                >
-                  {showRevoked ? "Hide revoked keys" : `Show ${revokedCount} revoked ${revokedCount === 1 ? "key" : "keys"}`}
-                </button>
-              </div>
-            )}
+                  );
+                })}
+                {visible.length === 0 && (
+                  <tr className={table.row}>
+                    <td colSpan={7} className={`${table.td} text-center`}>
+                      <span className="text-[var(--cf-text-50)]">No active keys.</span>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

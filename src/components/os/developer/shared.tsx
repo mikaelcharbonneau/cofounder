@@ -4,7 +4,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "../../../lib/store";
+import { BRAND } from "../../../lib/brand";
 import type { ApiKeySummary, ApiRequestSummary, ConnectedApp } from "../../../server/api/credentials";
+import { Card } from "../ui";
 
 export type MemberRole = "owner" | "admin" | "member";
 
@@ -70,6 +72,13 @@ export function accessLabel(scopes: readonly string[]) {
   return scopes.includes("write") ? "Read and write" : "Read only";
 }
 
+/**
+ * The product's name as it appears in the setup snippets: the MCP server name
+ * ("company-os") and the environment variables ("COMPANY_OS_API_KEY").
+ */
+export const SERVER_NAME = BRAND.id;
+export const ENV_PREFIX = BRAND.id.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+
 // ---------------------------------------------------------------------------
 // Time
 // ---------------------------------------------------------------------------
@@ -132,12 +141,23 @@ async function writeClipboard(text: string) {
   if (!ok) throw new Error("Copy failed");
 }
 
+const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)]";
+
+const COPY_TONES = {
+  /** White button with a hairline border. */
+  secondary: `cf-secondary-pill text-[var(--cf-text-80)] ${focusRing}`,
+  /** Grey well, for copy buttons inside a field. */
+  well: `bg-[var(--cf-well)] text-[var(--cf-text-80)] hover:bg-[var(--cf-border-subtle)] hover:text-[var(--cf-text)] ${focusRing}`,
+  /** On a code panel: follows the panel's text color in both themes, focus ring included. */
+  code: "bg-current/10 hover:bg-current/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current",
+} as const;
+
 export function CopyButton({
   text,
   what,
   label = "Copy",
   iconOnly = false,
-  tone = "glass",
+  tone = "secondary",
   className = "",
 }: {
   text: string;
@@ -145,7 +165,7 @@ export function CopyButton({
   what: string;
   label?: string;
   iconOnly?: boolean;
-  tone?: "glass" | "dark";
+  tone?: keyof typeof COPY_TONES;
   className?: string;
 }) {
   const [copied, setCopied] = useState(false);
@@ -164,25 +184,20 @@ export function CopyButton({
     }
   };
 
-  const toneClass =
-    tone === "dark"
-      ? "text-white/70 hover:bg-white/10 hover:text-white"
-      : "cf-glass-btn text-[var(--cf-text-80)]";
-
   return (
     <button
       type="button"
       onClick={() => void copy()}
       aria-label={iconOnly ? `Copy ${what}` : undefined}
       title={iconOnly ? `Copy ${what}` : undefined}
-      className={`inline-flex shrink-0 items-center gap-1 rounded-[6px] text-[11.5px] font-medium transition-colors ${
-        iconOnly ? "size-7 justify-center" : "h-7 px-2.5"
-      } ${toneClass} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] text-[12.5px] font-medium transition-colors ${
+        iconOnly ? "size-8" : "h-8 px-3"
+      } ${COPY_TONES[tone]} ${className}`}
     >
       {copied ? (
-        <Check className="size-3.5 text-[var(--cf-green)]" aria-hidden="true" />
+        <Check className={`size-[15px] ${tone === "code" ? "" : "text-[var(--cf-green)]"}`} aria-hidden="true" />
       ) : (
-        <Copy className="size-3.5" aria-hidden="true" />
+        <Copy className="size-[15px]" aria-hidden="true" />
       )}
       {!iconOnly && <span>{copied ? "Copied" : label}</span>}
       <span className="sr-only" aria-live="polite">
@@ -192,36 +207,57 @@ export function CopyButton({
   );
 }
 
-/** A dark code panel with a caption and a copy button. */
+/**
+ * A code panel with a caption and a copy button: ink in the light theme, a dark
+ * well in the dark theme.
+ */
 export function CodeBlock({ code, caption, what }: { code: string; caption: string; what: string }) {
   return (
-    <div className="overflow-hidden rounded-[10px] border border-[var(--cf-border)] bg-[#16161a]">
-      <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#1d1d22] py-1 pl-3 pr-1">
-        <span className="font-mono-cf truncate text-[11px] text-white/55">{caption}</span>
-        <CopyButton text={code} what={what} tone="dark" />
+    <div className="overflow-hidden rounded-[10px] bg-[var(--cf-ink)] text-[var(--cf-on-ink)] [.dark_&]:border [.dark_&]:border-[var(--cf-border)] [.dark_&]:bg-[var(--cf-well)] [.dark_&]:text-[var(--cf-text-90)]">
+      <div className="flex items-center justify-between gap-2 pb-0.5 pl-3.5 pr-1.5 pt-1.5">
+        <span className="font-mono-cf min-w-0 truncate text-[11px] opacity-70">{caption}</span>
+        <CopyButton text={code} what={what} tone="code" iconOnly />
       </div>
-      <pre className="font-mono-cf cf-scroll overflow-x-auto p-4 text-[12px] leading-relaxed text-[#e6edf3]">
-        <code>{code}</code>
+      <pre className="font-mono-cf cf-scroll m-0 overflow-x-auto px-3.5 pb-3 pt-0.5 text-[12px] leading-[1.65]">
+        <code className="font-mono-cf">{code}</code>
       </pre>
     </div>
   );
 }
 
-/** A single copyable value, such as a URL, in a light well. */
-export function CopyField({ value, what }: { value: string; what: string }) {
+/** A single copyable value, such as a URL, in a field with an optional label. */
+export function CopyField({
+  value,
+  what,
+  label,
+  className = "",
+}: {
+  value: string;
+  what: string;
+  /** A short uppercase label before the value, such as "MCP". */
+  label?: string;
+  className?: string;
+}) {
   return (
-    <div className="flex min-w-0 items-center gap-2 rounded-[9px] border border-[var(--cf-border)] bg-[var(--cf-well)] py-1 pl-3 pr-1">
-      <code className="font-mono-cf min-w-0 flex-1 truncate text-[12px]" title={value}>
+    <div
+      className={`flex h-10 min-w-0 items-center gap-2 rounded-[10px] border border-[var(--cf-border)] pl-3 pr-1 ${className}`}
+    >
+      {label && (
+        <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--cf-text-50)]">
+          {label}
+        </span>
+      )}
+      <code className="font-mono-cf min-w-0 flex-1 truncate text-[12.5px] text-[var(--cf-text)]" title={value}>
         {value}
       </code>
-      <CopyButton text={value} what={what} iconOnly />
+      <CopyButton text={value} what={what} iconOnly tone="well" />
     </div>
   );
 }
 
 export function InlineCode({ children }: { children: React.ReactNode }) {
   return (
-    <code className="font-mono-cf rounded-[5px] border border-[var(--cf-border-subtle)] bg-[var(--cf-well)] px-1 py-px text-[11.5px]">
+    <code className="font-mono-cf rounded-[4px] bg-[var(--cf-well)] px-[5px] py-px text-[12px] text-[var(--cf-text-90)]">
       {children}
     </code>
   );
@@ -231,87 +267,43 @@ export function InlineCode({ children }: { children: React.ReactNode }) {
 // Layout bits
 // ---------------------------------------------------------------------------
 
-type Tone = "neutral" | "green" | "red" | "amber" | "blue";
-
-const TONES: Record<Tone, string> = {
-  neutral: "border-[var(--cf-border-subtle)] bg-[var(--cf-well)] text-[var(--cf-text-70)]",
-  green: "border-[var(--cf-green)]/25 bg-[var(--cf-green)]/10 text-[var(--cf-green)]",
-  red: "border-[var(--cf-red)]/25 bg-[var(--cf-red)]/10 text-[var(--cf-red)]",
-  amber: "border-[var(--cf-amber)]/30 bg-[var(--cf-amber)]/10 text-[var(--cf-amber)]",
-  blue: "border-[var(--cf-blue)]/25 bg-[var(--cf-blue)]/10 text-[var(--cf-blue)]",
-};
-
-export function Pill({
-  tone = "neutral",
-  mono = false,
-  children,
-  className = "",
-}: {
-  tone?: Tone;
-  mono?: boolean;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-        mono ? "font-mono-cf tabular-nums" : ""
-      } ${TONES[tone]} ${className}`}
-    >
-      {children}
-    </span>
-  );
-}
-
+/** One white card on the page: a title, a line under it, an optional action on the right. */
 export function Section({
   id,
-  icon,
   title,
   description,
   action,
   children,
 }: {
   id: string;
-  icon: React.ReactNode;
   title: string;
   description?: React.ReactNode;
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="cf-card scroll-mt-6 rounded-[16px] p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2.5">
-          <span
-            aria-hidden="true"
-            className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-[8px] border border-[var(--cf-border-subtle)] bg-[var(--cf-well)] text-[var(--cf-text-70)]"
-          >
-            {icon}
-          </span>
-          <div className="min-w-0">
-            <h2 id={`${id}-title`} className="text-[15px] font-semibold leading-7">
-              {title}
-            </h2>
-            {description && (
-              <p className="mt-0.5 max-w-2xl text-[12.5px] leading-relaxed text-[var(--cf-text-70)]">{description}</p>
-            )}
-          </div>
+    <Card id={id} aria-labelledby={`${id}-title`} className="min-w-0 scroll-mt-20 p-4 sm:p-[18px]">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h2 id={`${id}-title`} className="m-0 text-[16px] font-semibold text-[var(--cf-text)]">
+            {title}
+          </h2>
+          {description && (
+            <p className="m-0 max-w-2xl text-[13px] leading-normal text-[var(--cf-text-70)]">{description}</p>
+          )}
         </div>
         {action}
       </div>
-      <div className="mt-4">{children}</div>
-    </section>
+      <div className="mt-3.5">{children}</div>
+    </Card>
   );
 }
 
-export function EmptyState({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
+/** A soft, bordered box for empty lists inside a card. */
+export function EmptyBox({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center rounded-[12px] border border-dashed border-[var(--cf-border)] bg-[var(--cf-well)]/50 px-4 py-7 text-center">
-      <span aria-hidden="true" className="text-[var(--cf-text-40)]">
-        {icon}
-      </span>
-      <p className="mt-2 text-[13px] font-semibold">{title}</p>
-      <p className="mt-1 max-w-md text-[12.5px] leading-relaxed text-[var(--cf-text-50)]">{children}</p>
+    <div className="rounded-[10px] border border-dashed border-[var(--cf-border)] bg-[var(--cf-surface-2)]">
+      {children}
     </div>
   );
 }
@@ -360,10 +352,13 @@ export function ConfirmButton({
         ref={triggerRef}
         type="button"
         onClick={() => setConfirming(true)}
-        className="cf-glass-btn inline-flex h-7 shrink-0 items-center gap-1 rounded-[7px] px-2.5 text-[11.5px] font-medium text-[var(--cf-red)]"
+        className={`cf-secondary-pill inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[8px] px-3 text-[12.5px] font-medium ${focusRing}`}
       >
-        {icon}
-        <span>{label}</span>
+        {/* The pill class sets its own text color, so the red goes on the content. */}
+        <span className="inline-flex items-center gap-1.5 text-[var(--cf-red)]">
+          {icon}
+          <span>{label}</span>
+        </span>
       </button>
     );
   }
@@ -375,26 +370,28 @@ export function ConfirmButton({
       onKeyDown={(e) => {
         if (e.key === "Escape") cancel();
       }}
-      className="inline-flex shrink-0 items-center gap-1.5"
+      className="inline-flex flex-wrap items-center justify-end gap-1.5"
     >
-      <span className="text-[11.5px] font-medium text-[var(--cf-text-70)]">{question}</span>
-      <button
-        ref={confirmRef}
-        type="button"
-        disabled={busy}
-        onClick={onConfirm}
-        className="inline-flex h-7 items-center rounded-[7px] bg-[var(--cf-red)] px-2.5 text-[11.5px] font-medium text-white hover:opacity-90 disabled:opacity-50"
-      >
-        {busy ? "Working…" : confirmLabel}
-      </button>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={cancel}
-        className="cf-glass-btn inline-flex h-7 items-center rounded-[7px] px-2.5 text-[11.5px] font-medium disabled:opacity-50"
-      >
-        Cancel
-      </button>
+      <span className="text-[12.5px] font-medium text-[var(--cf-text-70)]">{question}</span>
+      <span className="inline-flex items-center gap-1.5">
+        <button
+          ref={confirmRef}
+          type="button"
+          disabled={busy}
+          onClick={onConfirm}
+          className={`inline-flex h-8 items-center whitespace-nowrap rounded-[8px] border border-[var(--cf-red)]/30 bg-[var(--cf-red-soft)] px-3 text-[12.5px] font-semibold text-[var(--cf-red)] transition-colors hover:border-[var(--cf-red)]/60 disabled:opacity-50 ${focusRing}`}
+        >
+          {busy ? "Working…" : confirmLabel}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={cancel}
+          className={`cf-secondary-pill inline-flex h-8 items-center rounded-[8px] px-3 text-[12.5px] font-medium disabled:opacity-50 ${focusRing}`}
+        >
+          Cancel
+        </button>
+      </span>
     </div>
   );
 }

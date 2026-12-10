@@ -8,6 +8,19 @@ import { createCompanySchema, type CreateCompanyInput } from "../../../lib/schem
 import { PLANS } from "../../../lib/plans";
 import { savePendingFirstPrompt } from "../../../lib/billing-client";
 import { toast } from "sonner";
+import { BRAND } from "../../../lib/brand";
+import { BrandWordmark } from "../../../components/brand/BrandMark";
+import { btn } from "../../../components/os/ui";
+
+const field = "flex min-w-0 flex-col gap-1.5";
+const label = "text-[13px] font-semibold text-[var(--cf-text)]";
+const input = "cf-input h-11 w-full rounded-[10px] px-3 text-[14px]";
+
+const NEXT_STEPS = [
+  "The agent writes the company brief in Files.",
+  "It turns the brief into a first-week plan of tasks toward your goal.",
+  "Anything that sends, publishes or spends waits for your approval.",
+];
 
 const dollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 
@@ -118,194 +131,218 @@ export default function OnboardingPage() {
     }
   };
 
+  const backTarget = companies.length > 0 && activeCompany ? activeCompany : null;
+
   return (
-    <main className="min-h-dvh bg-[var(--cf-surface)] text-[var(--cf-text)] px-4 py-10">
-      <div className="mx-auto max-w-xl space-y-6">
-        {companies.length > 0 && activeCompany ? (
-          <button
-            type="button"
-            onClick={() => router.push(`/os/c/${activeCompany.slug}`)}
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--cf-text-70)] hover:text-[var(--cf-text)]"
-          >
-            <ArrowLeft className="size-4" />
-            <span>Back to {activeCompany.name}</span>
-          </button>
-        ) : (
-          <div className="h-5" aria-hidden="true" />
-        )}
-
-        <div className="flex items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/brand/sunflower-color.svg"
-            alt="Cofounder"
-            className="size-10"
-            style={{ imageRendering: "pixelated" }}
-          />
-          <div>
-            <h1 className="font-mark text-[30px] leading-tight">Start an autonomous company</h1>
-            <p className="text-[13.5px] text-[var(--cf-text-70)]">
-              Start from an idea or a business you already run. Cofounder writes the brief, plans the first week and
-              keeps working from chat.
-            </p>
+    <div className="min-h-dvh bg-[var(--cf-canvas)] text-[var(--cf-text)]">
+      <header className="border-b border-[var(--cf-border)]">
+        <div className="mx-auto flex max-w-[1080px] flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-8">
+          <div className="flex min-h-11 items-center">
+            <BrandWordmark size={28} />
           </div>
-        </div>
-
-        <form onSubmit={handleSubmit} className="cf-card rounded-[16px] p-6 space-y-4">
-          <div>
-            <label className="block text-[12px] font-semibold text-[var(--cf-text-80)] mb-1">
-              Company name
-            </label>
-            <input
-              type="text"
-              required
-              value={name}
-              maxLength={120}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Patina"
-              className="h-10 w-full rounded-[8px] border border-[var(--cf-border)] bg-[var(--cf-well)] px-3 text-[13.5px] focus:outline-none focus:ring-2 focus:ring-[var(--cf-ring)]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[12px] font-semibold text-[var(--cf-text-80)] mb-1">
-              What does your business offer?
-            </label>
-            <textarea
-              rows={3}
-              value={tagline}
-              onChange={(e) => setTagline(e.target.value)}
-              placeholder="e.g. Guided retinoid routine tracker & dermatology check-ins ($8/mo membership)."
-              className="w-full rounded-[8px] border border-[var(--cf-border)] bg-[var(--cf-well)] p-3 text-[13.5px] focus:outline-none focus:ring-2 focus:ring-[var(--cf-ring)]"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[12px] font-semibold text-[var(--cf-text-80)] mb-1">
-                Primary domain <span className="font-normal text-[var(--cf-text-50)]">(optional)</span>
-              </label>
-              <input
-                type="text"
-                value={domain}
-                onChange={(e) => setDomain(e.target.value)}
-                placeholder={
-                  name
-                    ? `${name.toLowerCase().replace(/[^a-z0-9]/g, "")}.co`
-                    : "yourcompany.co"
-                }
-                className="h-10 w-full rounded-[8px] border border-[var(--cf-border)] bg-[var(--cf-well)] px-3 font-mono-cf text-[13px] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] font-semibold text-[var(--cf-text-80)] mb-1">
-                Target count
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={goalTarget}
-                onChange={(e) => setGoalTarget(e.target.value)}
-                className="h-10 w-full rounded-[8px] border border-[var(--cf-border)] bg-[var(--cf-well)] px-3 font-mono-cf text-[13px] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[12px] font-semibold text-[var(--cf-text-80)] mb-1">
-              First 30-day goal
-            </label>
-            <input
-              type="text"
-              value={goalTitle}
-              onChange={(e) => setGoalTitle(e.target.value)}
-              className="h-10 w-full rounded-[8px] border border-[var(--cf-border)] bg-[var(--cf-well)] px-3 text-[13.5px] focus:outline-none"
-            />
-          </div>
-
-          <div className="space-y-2 pt-1">
-            <label className="block text-[12px] font-semibold text-[var(--cf-text-80)]">
-              Select company plan
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {PLAN_TIERS.map((tier) => {
-                const selected = plan === tier.id;
-                return (
-                  <button
-                    key={tier.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setPlan(tier.id)}
-                    className={`rounded-[12px] border p-3.5 text-left transition-all ${
-                      selected
-                        ? "border-[var(--cf-blue)] bg-[#dcecff]/25"
-                        : "border-[var(--cf-border)] bg-[var(--cf-well)]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[14px] font-semibold">{tier.id}</span>
-                      <span className="font-mono-cf text-[12.5px] font-semibold text-[#559a12]">
-                        {tier.price}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--cf-text-70)]">
-                      {tier.desc}
-                    </p>
-                    {selected && (
-                      <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--cf-blue)]">
-                        <Check className="size-3.5" /> Selected
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <p className="-mt-1 text-[11.5px] leading-relaxed text-[var(--cf-text-50)]">
-            Plans are billed monthly. When card payments are on, Stripe checkout opens right after you launch,
-            and the plan’s usage credit is added to the company’s Wallet each time the plan is paid. Change or
-            cancel the plan any time from Wallet.
-          </p>
-
-          {formError && (
-            <p role="alert" className="rounded-[8px] bg-[#d9473b]/10 px-3 py-2 text-[12.5px] text-[#c0392b]">
-              {formError}
-            </p>
+          {backTarget && (
+            <button
+              type="button"
+              onClick={() => router.push(`/os/c/${backTarget.slug}`)}
+              className={btn.ghost}
+            >
+              <ArrowLeft className="size-4" />
+              <span>Back to {backTarget.name}</span>
+            </button>
           )}
-
-          <button
-            type="submit"
-            disabled={busy !== null || !name.trim()}
-            className="cf-primary-pill mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15px] font-medium text-white disabled:opacity-50"
-          >
-            <Sparkles className="size-4" />
-            <span>
-              {busy === "create"
-                ? "Setting up your company…"
-                : `Launch ${name.trim() || "Company"} in Cofounder OS`}
-            </span>
-          </button>
-        </form>
-
-        <div className="cf-card flex flex-col items-start justify-between gap-3 rounded-[16px] p-5 sm:flex-row sm:items-center">
-          <div>
-            <p className="text-[13.5px] font-semibold">Just looking around?</p>
-            <p className="text-[12.5px] text-[var(--cf-text-70)]">
-              Open a copy of Hoverboard, a sample company with mail, contacts, tasks and sales already in it.
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={busy !== null}
-            onClick={handleDemo}
-            className="cf-glass-btn inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-medium disabled:opacity-50"
-          >
-            <Compass className="size-3.5" />
-            <span>{busy === "demo" ? "Opening demo…" : "Explore a demo company"}</span>
-          </button>
         </div>
-      </div>
-    </main>
+      </header>
+
+      <main className="mx-auto flex max-w-[1080px] flex-col gap-[22px] px-4 pb-12 pt-8 sm:px-8">
+        <div className="flex flex-col gap-1.5">
+          <h1 className="m-0 text-[28px] font-semibold leading-tight tracking-[-0.02em] sm:text-[32px]">
+            Start a new company
+          </h1>
+          <p className="m-0 max-w-[680px] text-[14.5px] leading-normal text-[var(--cf-text-50)]">
+            Start from an idea or a business you already run. The agent writes the brief, plans the first week and
+            keeps working from chat.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-start gap-5">
+          <form
+            onSubmit={handleSubmit}
+            className="cf-card flex min-w-0 flex-[999_1_560px] flex-col gap-4 rounded-[14px] p-5 sm:p-6"
+          >
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div className={field}>
+                <label htmlFor="ob-name" className={label}>
+                  Company name
+                </label>
+                <input
+                  id="ob-name"
+                  type="text"
+                  required
+                  value={name}
+                  maxLength={120}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Patina"
+                  className={input}
+                />
+              </div>
+              <div className={field}>
+                <label htmlFor="ob-domain" className={label}>
+                  Primary domain <span className="font-normal text-[var(--cf-text-50)]">(optional)</span>
+                </label>
+                <input
+                  id="ob-domain"
+                  type="text"
+                  value={domain}
+                  onChange={(e) => setDomain(e.target.value)}
+                  placeholder={
+                    name
+                      ? `${name.toLowerCase().replace(/[^a-z0-9]/g, "")}.co`
+                      : "yourcompany.co"
+                  }
+                  className={`${input} font-mono-cf text-[13px]`}
+                />
+              </div>
+            </div>
+
+            <div className={field}>
+              <label htmlFor="ob-offer" className={label}>
+                What does your business offer?
+              </label>
+              <textarea
+                id="ob-offer"
+                rows={2}
+                value={tagline}
+                onChange={(e) => setTagline(e.target.value)}
+                placeholder="e.g. Guided retinoid routine tracker & dermatology check-ins ($8/mo membership)."
+                className="cf-input w-full resize-y rounded-[10px] px-3 py-2.5 text-[14px] leading-normal"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-3.5">
+              <div className={`${field} flex-[3_1_260px]`}>
+                <label htmlFor="ob-goal" className={label}>
+                  First 30-day goal
+                </label>
+                <input
+                  id="ob-goal"
+                  type="text"
+                  value={goalTitle}
+                  onChange={(e) => setGoalTitle(e.target.value)}
+                  className={input}
+                />
+              </div>
+              <div className={`${field} flex-[1_1_120px]`}>
+                <label htmlFor="ob-target" className={label}>
+                  Target count
+                </label>
+                <input
+                  id="ob-target"
+                  type="number"
+                  min={0}
+                  value={goalTarget}
+                  onChange={(e) => setGoalTarget(e.target.value)}
+                  className={`${input} font-mono-cf text-[13.5px]`}
+                />
+              </div>
+            </div>
+
+            <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+              <legend className={`${label} mb-2 p-0`}>Plan</legend>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {PLAN_TIERS.map((tier) => {
+                  const selected = plan === tier.id;
+                  return (
+                    <button
+                      key={tier.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setPlan(tier.id)}
+                      className={`flex flex-col gap-1.5 rounded-[12px] p-3.5 text-left text-[var(--cf-text)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--cf-raised)] ${
+                        selected
+                          ? "border-[1.5px] border-[var(--cf-accent)] bg-[var(--cf-accent-soft)]"
+                          : "border border-[var(--cf-border-strong)] bg-[var(--cf-raised)] hover:border-[var(--cf-text-30)]"
+                      }`}
+                    >
+                      <span className="flex w-full items-center justify-between gap-2">
+                        <span className="text-[14.5px] font-semibold">{tier.id}</span>
+                        <span className="font-mono-cf text-[12.5px] font-medium">{tier.price}</span>
+                      </span>
+                      <span className="text-[12.5px] leading-normal text-[var(--cf-text-70)]">{tier.desc}</span>
+                      {selected && (
+                        <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--cf-accent-text)]">
+                          <Check className="size-3.5" strokeWidth={2.4} /> Selected
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="m-0 mt-0.5 text-[12px] leading-[1.55] text-[var(--cf-text-50)]">
+                Plans are billed monthly. When card payments are on, Stripe checkout opens right after you launch,
+                and the plan’s usage credit is added to the company’s Wallet each time the plan is paid. Change or
+                cancel the plan any time from Wallet.
+              </p>
+            </fieldset>
+
+            {formError && (
+              <p
+                role="alert"
+                className="m-0 rounded-[10px] border border-[var(--cf-red)]/30 bg-[var(--cf-red-soft)] px-3.5 py-2.5 text-[13px] text-[var(--cf-red)]"
+              >
+                {formError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy !== null || !name.trim()}
+              className="cf-primary-pill inline-flex h-12 w-full items-center justify-center gap-2 rounded-[11px] px-5 text-[14.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--cf-raised)]"
+            >
+              <Sparkles className="size-4" />
+              <span>
+                {busy === "create"
+                  ? "Setting up your company…"
+                  : `Launch ${name.trim() || "company"} in ${BRAND.name}`}
+              </span>
+            </button>
+          </form>
+
+          <aside className="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
+            <section className="flex flex-col gap-3.5 rounded-[14px] border border-[var(--cf-border)] bg-[var(--cf-sidebar)] p-5">
+              <h2 className="m-0 text-[15px] font-semibold">What happens next</h2>
+              <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
+                {NEXT_STEPS.map((text, index) => (
+                  <li key={text} className="flex items-start gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="flex size-6 shrink-0 items-center justify-center rounded-full border border-[var(--cf-border-strong)] bg-[var(--cf-raised)] text-[12px] font-semibold"
+                    >
+                      {index + 1}
+                    </span>
+                    <span className="text-[13.5px] leading-normal text-[var(--cf-text-80)]">{text}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+
+            <section className="cf-card flex flex-col gap-3 rounded-[14px] p-5">
+              <h2 className="m-0 text-[15px] font-semibold">Just looking around?</h2>
+              <p className="m-0 text-[13px] leading-normal text-[var(--cf-text-70)]">
+                Open a copy of Hoverboard, a sample company with mail, contacts, tasks and sales already in it.
+              </p>
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={handleDemo}
+                className={`${btn.secondary} self-start`}
+              >
+                <Compass className="size-4" strokeWidth={1.8} />
+                <span>{busy === "demo" ? "Opening demo…" : "Explore a demo company"}</span>
+              </button>
+            </section>
+          </aside>
+        </div>
+      </main>
+    </div>
   );
 }

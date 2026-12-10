@@ -25,6 +25,7 @@ import {
   type ToolOutcome,
 } from "../agent/tools";
 import { hasScope, type ApiPrincipal, type Scope } from "./credentials";
+import { BRAND } from "../../lib/brand";
 
 export interface OperationAnnotations {
   title: string;
@@ -216,7 +217,7 @@ const getCompany: Operation = {
           via: principal.credential.kind === "api_key" ? `API key “${principal.credential.name}”` : principal.credential.name,
           access: principal.scopes,
           timeZone: principal.timeZone,
-          note: "Sending, publishing, launching ads and buying domains only create approval cards; the founder approves them in the Cofounder dashboard.",
+          note: `Sending, publishing, launching ads and buying domains only create approval cards; the founder approves them in the ${BRAND.name} dashboard.`,
         },
       },
     };
@@ -254,7 +255,7 @@ const listApprovals: Operation = {
   name: "list_approvals",
   title: "List approval cards",
   description:
-    "List the steps waiting for (or decided by) the founder: emails to send, posts to publish, ad campaigns to launch and domains to buy. Only a person can approve or decline them, in the Cofounder dashboard; use this to check whether something you drafted went out.",
+    `List the steps waiting for (or decided by) the founder: emails to send, posts to publish, ad campaigns to launch and domains to buy. Only a person can approve or decline them, in the ${BRAND.name} dashboard; use this to check whether something you drafted went out.`,
   scope: "read",
   needsApproval: false,
   input: listApprovalsInput,
@@ -443,7 +444,7 @@ export function resultPayload(outcome: Extract<OperationResult, { ok: true }>): 
       id: outcome.approval.id,
       title: outcome.approval.title,
       status: outcome.approval.status,
-      note: "Waiting for the founder to approve it in the Cofounder dashboard. Check with list_approvals.",
+      note: `Waiting for the founder to approve it in the ${BRAND.name} dashboard. Check with list_approvals.`,
     };
   }
   return base;

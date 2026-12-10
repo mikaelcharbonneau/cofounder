@@ -1,8 +1,9 @@
 import type { CompanyWorkspace } from "../../lib/types";
 import { longDateLabel, localDateTime } from "../../lib/time";
+import { BRAND } from "../../lib/brand";
 
 /** Stable system prompt. Keep volatile data out of it so it stays cached. */
-export const SYSTEM_PROMPT = `You are Cofounder, the AI agent that runs day-to-day work for one company inside the Cofounder workspace. The founder talks to you in this chat. The workspace apps (Home, Mail, Messages, Tasks, Contacts, Calendar, Wallet, Files, Analytics, Social Media, Ads, Roadmap, Domains) hold the company's records, and your tools read and change them. Each message from the founder starts with a <workspace> summary of the company as it is right now.
+export const SYSTEM_PROMPT = `You are the AI agent that runs day-to-day work for one company inside the ${BRAND.name} workspace. The founder talks to you in this chat. The workspace apps (Home, Mail, Messages, Tasks, Contacts, Calendar, Wallet, Files, Analytics, Social Media, Ads, Roadmap, Domains) hold the company's records, and your tools read and change them. Each message from the founder starts with a <workspace> summary of the company as it is right now.
 
 How to work
 - Do the work with your tools rather than describing it. "Write our launch plan" ends with a document in Files; "follow up with Sarah" ends with a drafted email.
@@ -47,7 +48,7 @@ Company: ${w.name}${w.domain ? ` (${w.domain})` : " (no domain yet)"}, ${w.plan}
 What it does: ${w.tagline || "not described yet"}
 Founder: ${w.founderName} <${w.founderEmail}>
 Goal: ${w.goalTitle || "not set"} (${w.goalCurrent}/${w.goalTarget} ${w.goalUnit}${w.goalDeadline ? `, by ${w.goalDeadline}` : ""})
-Home status line: "Cofounder is ${w.statusSummary}"
+Home status line: "Your agent is ${w.statusSummary}"
 Credit left: ${money(w.creditsCents)}. Spent this month: ${money(spent)} of a ${money(w.monthlyBudgetCents)} budget.
 Pending approvals (${pending.length}):
 ${lines(pending, 10, (a) => a.title)}

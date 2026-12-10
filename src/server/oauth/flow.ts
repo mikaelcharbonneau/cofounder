@@ -34,6 +34,7 @@ import {
   type OAuthClient,
 } from "./clients";
 import { OAuthError } from "./http";
+import { BRAND } from "../../lib/brand";
 
 export const AUTH_CODE_TTL_SECONDS = 10 * 60;
 export const MAX_STATE_LENGTH = 2000;
@@ -170,7 +171,7 @@ export async function checkAuthorizeRequest(
   }
   if (!redirectUriAllowed(client.redirectUris, redirectUri)) {
     return invalid(
-      `${redirectLabel(redirectUri)} isn't one of the addresses ${clientDisplayName(client)} registered, so Cofounder won't send you there.`
+      `${redirectLabel(redirectUri)} isn't one of the addresses ${clientDisplayName(client)} registered, so ${BRAND.name} won't send you there.`
     );
   }
 
@@ -221,7 +222,7 @@ export async function checkAuthorizeRequest(
   if (scopeParam) {
     const tokens = scopeParam.split(" ").filter(Boolean);
     const unknown = tokens.find((t) => !(SCOPES as readonly string[]).includes(t) && !IGNORED_SCOPES.has(t));
-    if (unknown) return fail("invalid_scope", `Unknown scope "${unknown.slice(0, 60)}". Cofounder offers read and write.`);
+    if (unknown) return fail("invalid_scope", `Unknown scope "${unknown.slice(0, 60)}". ${BRAND.name} offers read and write.`);
     const asked = normalizeScopes(tokens);
     if (asked.length) scopes = asked;
   }

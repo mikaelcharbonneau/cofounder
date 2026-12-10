@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/space-grotesk";
+import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
+import { BRAND } from "../lib/brand";
 import { ThemeProvider } from "../lib/theme";
 import { Toaster } from "sonner";
 
 export const metadata: Metadata = {
-  title: "Cofounder — Start autonomous companies",
-  description: "Cofounder runs your entire company with AI — Mail, Messages, Contacts, Tasks, Ads, Social, Wallet, Domains, Analytics & Files.",
+  title: BRAND.name,
+  description: BRAND.description,
   icons: {
-    icon: "/brand/sunflower-color.svg",
+    icon: "/brand/mark.svg",
   },
 };
 
@@ -18,7 +22,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="antialiased selection:bg-[#dcecff] selection:text-[#173e66]">
+      <body className="antialiased selection:bg-[var(--cf-accent-soft)] selection:text-[var(--cf-text)]">
         <ThemeProvider>
           {children}
           <Toaster position="bottom-right" richColors />

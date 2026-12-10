@@ -4,6 +4,7 @@ import { getSql } from "../../../../server/db";
 import { HttpError, route } from "../../../../server/errors";
 import { approveAuthorization, checkAuthorizeRequest, denyAuthorization } from "../../../../server/oauth/flow";
 import { CONSENT_PATH } from "../../../../server/oauth/metadata";
+import { BRAND } from "../../../../lib/brand";
 
 /** Form fields that belong to the authorization request itself (not the founder's choices). */
 const REQUEST_FIELDS = [
@@ -50,7 +51,7 @@ function fromOurPage(request: Request, origin: string) {
 export const POST = route(async (request: Request) => {
   const origin = publicOrigin(request);
   if (!fromOurPage(request, origin)) {
-    throw new HttpError(403, "This form can only be sent from Cofounder's own consent page.", "forbidden");
+    throw new HttpError(403, `This form can only be sent from ${BRAND.name}'s own consent page.`, "forbidden");
   }
   const form = await request.formData();
   const params = new URLSearchParams();

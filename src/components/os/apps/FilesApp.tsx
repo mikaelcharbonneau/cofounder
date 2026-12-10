@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import {
-  Folder,
   FileText,
   Table,
   Presentation,
@@ -12,12 +11,30 @@ import {
   ChevronLeft,
   ChevronRight,
   Save,
+  Play,
 } from "lucide-react";
 import { CompanyWorkspace, LibraryFile } from "../../../lib/types";
 import { useCofounderStore } from "../../../lib/store";
 import { toast } from "sonner";
+import { AppHeader, AppPage, Badge, Card, EmptyState, IconTile, btn, inputClass, table, type Tone } from "../ui";
 
 const FOLDERS: LibraryFile["folder"][] = ["Company", "Sales", "Marketing", "Engineering"];
+
+const KIND_LABEL: Record<LibraryFile["kind"], string> = {
+  document: "Document",
+  csv: "Spreadsheet",
+  slides: "Slides",
+  video: "Video",
+};
+
+/** Status chips in spreadsheet previews: replies are good news, opens are in progress. */
+function csvStatusTone(cell: string): Tone {
+  if (cell === "Replied") return "success";
+  if (cell.startsWith("Opened")) return "accent";
+  return "neutral";
+}
+
+const looksLikeEmail = (cell: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cell);
 
 export function FilesApp({ company }: { company: CompanyWorkspace }) {
   const { updateCompany } = useCofounderStore();
@@ -29,6 +46,7 @@ export function FilesApp({ company }: { company: CompanyWorkspace }) {
   const [creating, setCreating] = useState(false);
   const [newFileName, setNewFileName] = useState("");
   const [newFolder, setNewFolder] = useState<LibraryFile["folder"]>("Company");
+  const fieldId = useId();
 
   const filtered = company.files.filter((f) => {
     const folderMatch = activeFolder === "All" || f.folder === activeFolder;
@@ -75,344 +93,380 @@ export function FilesApp({ company }: { company: CompanyWorkspace }) {
     toast.success(`Saved ${activeFile.name}`);
   };
 
+  const selectFile = (id: string) => {
+    setSelectedId(id);
+    setSlideIdx(0);
+    setEditingDoc(null);
+  };
+
   const iconForKind = (kind: LibraryFile["kind"]) => {
     switch (kind) {
       case "csv":
-        return <Table className="size-4 text-[#2e9a4a]" />;
+        return <Table className="size-[15px]" />;
       case "slides":
-        return <Presentation className="size-4 text-[#b97c00]" />;
+        return <Presentation className="size-[15px]" />;
       case "video":
-        return <Film className="size-4 text-[#8657ea]" />;
+        return <Film className="size-[15px]" />;
       default:
-        return <FileText className="size-4 text-[#1c6fd9]" />;
+        return <FileText className="size-[15px]" />;
     }
   };
 
+  const folderChip = (
+    key: string,
+    label: string,
+    count: number,
+    pressed: boolean,
+    onClick: () => void
+  ) => (
+    <button
+      key={key}
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={`inline-flex h-[34px] items-center gap-[7px] rounded-[9px] border px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--cf-canvas)] ${
+        pressed
+          ? "border-[var(--cf-ink)] bg-[var(--cf-ink)] text-[var(--cf-on-ink)]"
+          : "border-[var(--cf-border)] bg-[var(--cf-raised)] text-[var(--cf-text-80)] hover:border-[var(--cf-border-strong)] hover:text-[var(--cf-text)]"
+      }`}
+    >
+      {label}
+      <span className={`text-[12px] tabular-nums ${pressed ? "opacity-75" : "text-[var(--cf-text-50)]"}`}>
+        {count}
+      </span>
+    </button>
+  );
+
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      <header className="flex items-center justify-between border-b border-[var(--cf-border-subtle)] bg-[var(--cf-surface)] px-4 py-2.5 shrink-0">
-        <div className="flex items-center gap-2.5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/app-rail/rail-files.svg" alt="" className="size-5" />
-          <h2 className="text-[14px] font-semibold text-[var(--cf-text)]">Files</h2>
-          <span className="text-[12px] text-[var(--cf-text-50)]">
-            {company.files.length} shared agent artifacts
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setCreating((v) => !v)}
-          className="cf-glass-btn inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium"
-        >
-          <Plus className="size-3.5" />
-          <span>New Document</span>
-        </button>
-      </header>
-
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        {/* Library Tree */}
-        <aside className="hidden sm:flex w-[188px] shrink-0 flex-col border-r border-[var(--cf-border-subtle)] bg-[var(--cf-surface-2)] p-2.5 space-y-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-[var(--cf-text-40)]" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search files"
-              className="h-7 w-full rounded-[7px] bg-[var(--cf-well)] pl-8 pr-2 text-[12px] focus:outline-none"
-            />
-          </div>
-
-          <nav className="space-y-0.5">
+    <AppPage className="@container">
+      <AppHeader
+        title="Files"
+        subtitle={`${company.files.length} files shared between you and your agent`}
+        actions={
+          <>
+            <div className="relative w-[220px] max-w-full">
+              <label htmlFor={`${fieldId}-search`} className="sr-only">
+                Search files
+              </label>
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 size-[15px] -translate-y-1/2 text-[var(--cf-text-50)]"
+              />
+              <input
+                id={`${fieldId}-search`}
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search files"
+                className="cf-input h-10 w-full rounded-[10px] pl-9 pr-3 text-[13.5px]"
+              />
+            </div>
             <button
               type="button"
-              onClick={() => setActiveFolder("All")}
-              className={`flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-[12.5px] font-medium ${
-                activeFolder === "All"
-                  ? "bg-[var(--cf-well)] text-[var(--cf-text)]"
-                  : "text-[var(--cf-text-70)] hover:bg-[var(--cf-hover)]"
-              }`}
+              aria-expanded={creating}
+              onClick={() => setCreating((v) => !v)}
+              className={btn.primary}
             >
-              <span className="flex items-center gap-2">
-                <Folder className="size-4 text-[#3d86ee]" />
-                <span>All files</span>
-              </span>
-              <span className="text-[11px] text-[var(--cf-text-40)]">{company.files.length}</span>
+              <Plus className="size-[15px]" aria-hidden="true" />
+              <span>New document</span>
             </button>
+          </>
+        }
+      />
 
-            {FOLDERS.map((fld) => {
-              const count = company.files.filter((f) => f.folder === fld).length;
-              return (
-                <button
-                  key={fld}
-                  type="button"
-                  onClick={() => setActiveFolder(fld)}
-                  className={`flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-[12.5px] font-medium ${
-                    activeFolder === fld
-                      ? "bg-[var(--cf-well)] text-[var(--cf-text)]"
-                      : "text-[var(--cf-text-70)] hover:bg-[var(--cf-hover)]"
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <Folder className="size-4 text-[#5fa8f5]" />
-                    <span>{fld}</span>
-                  </span>
-                  <span className="text-[11px] text-[var(--cf-text-40)]">{count}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
+      <div role="group" aria-label="Folders" className="flex flex-wrap gap-1.5">
+        {folderChip("All", "All files", company.files.length, activeFolder === "All", () => setActiveFolder("All"))}
+        {FOLDERS.map((fld) =>
+          folderChip(
+            fld,
+            fld,
+            company.files.filter((f) => f.folder === fld).length,
+            activeFolder === fld,
+            () => setActiveFolder(fld)
+          )
+        )}
+      </div>
 
-        {/* File List */}
-        <section className="flex w-full md:w-[270px] shrink-0 flex-col border-r border-[var(--cf-border-subtle)] bg-[var(--cf-surface)]">
-          {creating && (
-            <form
-              onSubmit={handleCreateFile}
-              className="border-b border-[var(--cf-border-subtle)] bg-[var(--cf-well)] p-3 space-y-2"
-            >
+      {creating && (
+        <Card as="div" className="p-4">
+          <form onSubmit={handleCreateFile} className="flex flex-wrap items-end gap-3">
+            <div className="flex min-w-[200px] flex-[2_1_220px] flex-col gap-1.5">
+              <label htmlFor={`${fieldId}-name`} className="text-[12.5px] font-medium text-[var(--cf-text-70)]">
+                File name
+              </label>
               <input
+                id={`${fieldId}-name`}
                 type="text"
                 required
                 value={newFileName}
                 onChange={(e) => setNewFileName(e.target.value)}
                 placeholder="filename.md"
-                className="h-7 w-full rounded-[6px] border border-[var(--cf-border)] bg-[var(--cf-raised)] px-2 text-[12px]"
+                className={`${inputClass} font-mono-cf text-[13px]`}
               />
-              <div className="flex items-center justify-between">
-                <select
-                  value={newFolder}
-                  onChange={(e) => setNewFolder(e.target.value as LibraryFile["folder"])}
-                  className="rounded-[6px] border border-[var(--cf-border)] bg-[var(--cf-raised)] px-2 py-0.5 text-[11px]"
-                >
-                  {FOLDERS.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="submit"
-                  className="rounded-[6px] bg-[#202020] dark:bg-white px-2.5 py-1 text-[11px] font-medium text-white dark:text-[#202020]"
-                >
-                  Create
-                </button>
-              </div>
-            </form>
-          )}
+            </div>
+            <div className="flex min-w-[140px] flex-[1_1_160px] flex-col gap-1.5">
+              <label htmlFor={`${fieldId}-folder`} className="text-[12.5px] font-medium text-[var(--cf-text-70)]">
+                Folder
+              </label>
+              <select
+                id={`${fieldId}-folder`}
+                value={newFolder}
+                onChange={(e) => setNewFolder(e.target.value as LibraryFile["folder"])}
+                className={inputClass}
+              >
+                {FOLDERS.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button type="submit" className={btn.primary}>
+              Create
+            </button>
+          </form>
+        </Card>
+      )}
 
-          <ul className="cf-scroll flex-1 divide-y divide-[var(--cf-border-subtle)] overflow-y-auto">
+      {/* File list */}
+      <section aria-label={activeFolder === "All" ? "All files" : `${activeFolder} files`} className={table.wrap}>
+        <table className={`${table.table} min-w-[560px]`}>
+          <thead>
+            <tr>
+              <th scope="col" className={`${table.th} w-[48%]`}>Name</th>
+              <th scope="col" className={`${table.th} w-[17%]`}>Folder</th>
+              <th scope="col" className={`${table.th} w-[15%]`}>Type</th>
+              <th scope="col" className={`${table.th} w-[20%]`}>Updated</th>
+            </tr>
+          </thead>
+          <tbody>
             {filtered.map((f) => {
               const selected = activeFile?.id === f.id;
+              const cell = `${table.td} ${selected ? "bg-[var(--cf-accent-soft)]" : ""}`;
               return (
-                <li key={f.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedId(f.id);
-                      setSlideIdx(0);
-                      setEditingDoc(null);
-                    }}
-                    className={`flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors ${
-                      selected
-                        ? "bg-[#dcecff]/55 dark:bg-[#1e3a5f]/45"
-                        : "hover:bg-[var(--cf-hover)]"
-                    }`}
-                  >
-                    {iconForKind(f.kind)}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[12.5px] font-medium text-[var(--cf-text)]">
+                <tr
+                  key={f.id}
+                  onClick={() => selectFile(f.id)}
+                  className={`${table.row} cursor-pointer [&:last-child>th]:border-b-0`}
+                >
+                  <th scope="row" className={`${cell} py-2 font-medium`}>
+                    <button
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => selectFile(f.id)}
+                      className="flex w-full min-w-0 items-center gap-2.5 rounded-[6px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)]"
+                    >
+                      <IconTile size={28} tone={selected ? "accent" : "neutral"}>
+                        {iconForKind(f.kind)}
+                      </IconTile>
+                      <span
+                        className={`truncate font-mono-cf text-[12.5px] text-[var(--cf-text)] ${
+                          selected ? "font-semibold" : "font-medium"
+                        }`}
+                      >
                         {f.name}
-                      </p>
-                      <p className="text-[10.5px] text-[var(--cf-text-50)]">
-                        {f.folder} · {f.updatedAt}
-                      </p>
-                    </div>
-                  </button>
-                </li>
+                      </span>
+                    </button>
+                  </th>
+                  <td className={cell}>{f.folder}</td>
+                  <td className={`${cell} text-[var(--cf-text-50)]`}>{KIND_LABEL[f.kind]}</td>
+                  <td className={`${cell} whitespace-nowrap text-[var(--cf-text-50)]`}>{f.updatedAt}</td>
+                </tr>
               );
             })}
-          </ul>
-        </section>
+            {filtered.length === 0 && (
+              <tr className="[&>td]:border-b-0">
+                <td colSpan={4} className={`${table.td} py-8 text-center text-[var(--cf-text-50)]`}>
+                  {search ? `No files match "${search}".` : "No files in this folder yet."}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </section>
 
-        {/* File Viewer / Editor */}
-        <section className="hidden md:flex flex-1 flex-col bg-[var(--cf-raised)] p-6 overflow-y-auto">
-          {activeFile ? (
-            <div className="flex-1 flex flex-col space-y-4">
-              <div className="flex items-center justify-between border-b border-[var(--cf-border-subtle)] pb-3">
-                <div className="flex items-center gap-2">
-                  {iconForKind(activeFile.kind)}
-                  <h3 className="text-[15px] font-semibold text-[var(--cf-text)]">
-                    {activeFile.folder} / {activeFile.name}
-                  </h3>
-                </div>
-                {activeFile.kind === "document" && (
-                  <div>
-                    {editingDoc !== null ? (
-                      <button
-                        type="button"
-                        onClick={handleSaveDoc}
-                        className="inline-flex items-center gap-1.5 rounded-[7px] bg-[#202020] dark:bg-white px-3 py-1 text-[12px] font-medium text-white dark:text-[#202020]"
-                      >
-                        <Save className="size-3.5" />
-                        <span>Save</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setEditingDoc(activeFile.body || "")}
-                        className="cf-glass-btn rounded-[7px] px-3 py-1 text-[12px] font-medium"
-                      >
-                        Edit Markdown
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Document Viewer / Editor */}
-              {activeFile.kind === "document" &&
-                (editingDoc !== null ? (
-                  <textarea
-                    value={editingDoc}
-                    onChange={(e) => setEditingDoc(e.target.value)}
-                    className="font-mono-cf flex-1 min-h-[340px] w-full rounded-[10px] border border-[var(--cf-border)] bg-[var(--cf-well)] p-4 text-[12.5px] leading-relaxed text-[var(--cf-text)] focus:outline-none"
-                  />
-                ) : (
-                  <div className="rounded-[12px] bg-[var(--cf-surface)] border border-[var(--cf-border-subtle)] p-5 whitespace-pre-wrap text-[13.5px] leading-relaxed text-[var(--cf-text-90)]">
-                    {activeFile.body}
-                  </div>
-                ))}
-
-              {/* CSV Spreadsheet Viewer */}
-              {activeFile.kind === "csv" && activeFile.csvRows && (
-                <div className="overflow-x-auto rounded-[11px] border border-[var(--cf-border)]">
-                  <table className="w-full text-left text-[12.5px]">
-                    <thead className="bg-[var(--cf-well)] text-[11px] uppercase tracking-wider text-[var(--cf-text-50)]">
-                      <tr>
-                        {activeFile.csvRows[0]?.map((col, i) => (
-                          <th key={i} className="px-3.5 py-2.5 font-semibold">
-                            {col}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--cf-border-subtle)]">
-                      {activeFile.csvRows.slice(1).map((row, rIdx) => (
-                        <tr key={rIdx} className="hover:bg-[var(--cf-hover)]">
-                          {row.map((cell, cIdx) => (
-                            <td key={cIdx} className="px-3.5 py-2.5 text-[var(--cf-text-90)]">
-                              {cIdx === 3 ? (
-                                <span
-                                  className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                                    cell === "Replied"
-                                      ? "bg-[#2e9a4a]/15 text-[#2e9a4a]"
-                                      : "bg-[var(--cf-well)] text-[var(--cf-text-70)]"
-                                  }`}
-                                >
-                                  {cell}
-                                </span>
-                              ) : (
-                                cell
-                              )}
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {/* Slide Deck Player (wholesale-deck.slides) */}
-              {activeFile.kind === "slides" && activeFile.slides && (
-                <div className="space-y-4">
-                  <div className="flex aspect-[16/9] flex-col justify-between rounded-[16px] bg-gradient-to-br from-[#19191d] via-[#232329] to-[#121215] p-8 text-white shadow-lg">
-                    <span className="font-mono-cf text-[11px] uppercase tracking-[0.16em] text-[#a3d95b]">
-                      {activeFile.slides[slideIdx]?.eyebrow}
-                    </span>
-                    <div className="space-y-2.5 max-w-lg">
-                      <h4 className="font-mark text-[34px] leading-tight text-white">
-                        {activeFile.slides[slideIdx]?.title}
-                      </h4>
-                      <p className="text-[15px] leading-relaxed text-white/80">
-                        {activeFile.slides[slideIdx]?.body}
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-white/45">
-                      <span>{company.domain}</span>
-                      <span>
-                        Slide {slideIdx + 1} of {activeFile.slides.length}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <button
-                      type="button"
-                      disabled={slideIdx === 0}
-                      onClick={() => setSlideIdx((i) => Math.max(0, i - 1))}
-                      className="cf-glass-btn inline-flex items-center gap-1 rounded-[8px] px-3 py-1.5 text-[12px] font-medium disabled:opacity-40"
-                    >
-                      <ChevronLeft className="size-3.5" />
-                      <span>Previous</span>
-                    </button>
-                    <div className="flex gap-1.5">
-                      {activeFile.slides.map((_, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setSlideIdx(idx)}
-                          className={`h-2 rounded-full transition-all ${
-                            idx === slideIdx
-                              ? "w-6 bg-[#202020] dark:bg-white"
-                              : "w-2 bg-[var(--cf-border)]"
-                          }`}
-                        />
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={slideIdx >= activeFile.slides.length - 1}
-                      onClick={() =>
-                        setSlideIdx((i) => Math.min(activeFile.slides!.length - 1, i + 1))
-                      }
-                      className="cf-glass-btn inline-flex items-center gap-1 rounded-[8px] px-3 py-1.5 text-[12px] font-medium disabled:opacity-40"
-                    >
-                      <span>Next</span>
-                      <ChevronRight className="size-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Video Media Preview */}
-              {activeFile.kind === "video" && (
-                <div className="space-y-3">
-                  <div className="relative overflow-hidden rounded-[14px] border border-[var(--cf-border)] bg-black aspect-[16/9]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src="/demo-apps/ride.webp"
-                      alt="Ride video preview"
-                      className="h-full w-full object-cover opacity-90"
-                    />
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/20">
-                      <div className="rounded-full bg-white/90 px-4 py-2 text-[12.5px] font-semibold text-[#202020] shadow-lg">
-                        ▶ Red Hook Golden-Hour Ride Clip (0:18 · 33.3k views)
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
+      {/* File viewer / editor */}
+      {activeFile ? (
+        <Card aria-label={`Preview of ${activeFile.name}`} className="overflow-hidden">
+          <div className="flex flex-wrap items-center gap-3 border-b border-[var(--cf-border-subtle)] px-4 py-3">
+            <IconTile size={32}>{iconForKind(activeFile.kind)}</IconTile>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <h2 className="m-0 truncate font-mono-cf text-[14px] font-medium text-[var(--cf-text)]">
+                {activeFile.name}
+              </h2>
+              <span className="text-[12px] text-[var(--cf-text-50)]">
+                {activeFile.folder} · {KIND_LABEL[activeFile.kind]} · {activeFile.updatedAt}
+              </span>
             </div>
-          ) : (
-            <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--cf-text-50)]">
-              Select a file to inspect.
+            {activeFile.kind === "document" &&
+              (editingDoc !== null ? (
+                <button type="button" onClick={handleSaveDoc} className={btn.primarySm}>
+                  <Save className="size-3.5" aria-hidden="true" />
+                  <span>Save</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEditingDoc(activeFile.body || "")}
+                  className={btn.secondarySm}
+                >
+                  Edit Markdown
+                </button>
+              ))}
+          </div>
+
+          {/* Document viewer / editor */}
+          {activeFile.kind === "document" && (
+            <div className="p-4 sm:p-5">
+              {editingDoc !== null ? (
+                <textarea
+                  aria-label={`Markdown for ${activeFile.name}`}
+                  value={editingDoc}
+                  onChange={(e) => setEditingDoc(e.target.value)}
+                  className="cf-input cf-scroll min-h-[340px] w-full resize-y rounded-[10px] p-4 font-mono-cf text-[12.5px] leading-relaxed"
+                />
+              ) : (
+                <div className="whitespace-pre-wrap text-[13.5px] leading-relaxed text-[var(--cf-text-90)]">
+                  {activeFile.body}
+                </div>
+              )}
             </div>
           )}
-        </section>
-      </div>
-    </div>
+
+          {/* Spreadsheet viewer */}
+          {activeFile.kind === "csv" && activeFile.csvRows && (
+            <div className="cf-scroll overflow-x-auto">
+              <table className={`${table.table} min-w-[560px]`}>
+                <thead>
+                  <tr>
+                    {activeFile.csvRows[0]?.map((col, i) => (
+                      <th key={i} scope="col" className={table.th}>
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeFile.csvRows.slice(1).map((row, rIdx) => (
+                    <tr key={rIdx} className={`${table.row} [&:last-child>th]:border-b-0`}>
+                      {row.map((cell, cIdx) => {
+                        const content =
+                          cIdx === 3 ? (
+                            <Badge tone={csvStatusTone(cell)}>{cell}</Badge>
+                          ) : looksLikeEmail(cell) ? (
+                            <span className="font-mono-cf text-[12px]">{cell}</span>
+                          ) : (
+                            cell
+                          );
+                        return cIdx === 0 ? (
+                          <th key={cIdx} scope="row" className={`${table.td} py-2.5 font-medium text-[var(--cf-text)]`}>
+                            {content}
+                          </th>
+                        ) : (
+                          <td key={cIdx} className={`${table.td} py-2.5`}>
+                            {content}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Slide deck player */}
+          {activeFile.kind === "slides" && activeFile.slides && (
+            <div className="flex flex-col gap-4 p-4 sm:p-5">
+              <div className="flex aspect-[16/9] flex-col justify-between gap-4 rounded-[12px] bg-[var(--cf-ink)] p-5 text-[var(--cf-on-ink)] sm:p-8">
+                <span className="font-mono-cf text-[11px] uppercase tracking-[0.16em] opacity-75">
+                  {activeFile.slides[slideIdx]?.eyebrow}
+                </span>
+                <div className="flex max-w-lg flex-col gap-2.5">
+                  <h3 className="m-0 font-display text-[22px] font-semibold leading-tight tracking-[-0.02em] sm:text-[32px]">
+                    {activeFile.slides[slideIdx]?.title}
+                  </h3>
+                  <p className="m-0 text-[14px] leading-relaxed opacity-80 sm:text-[15px]">
+                    {activeFile.slides[slideIdx]?.body}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between gap-3 text-[11.5px] opacity-75">
+                  <span className="font-mono-cf">{company.domain}</span>
+                  <span>
+                    Slide {slideIdx + 1} of {activeFile.slides.length}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  disabled={slideIdx === 0}
+                  onClick={() => setSlideIdx((i) => Math.max(0, i - 1))}
+                  className={btn.secondarySm}
+                >
+                  <ChevronLeft className="size-4" aria-hidden="true" />
+                  <span>Previous</span>
+                </button>
+                <div className="flex items-center gap-0.5">
+                  {activeFile.slides.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      aria-label={`Slide ${idx + 1}`}
+                      aria-current={idx === slideIdx ? "true" : undefined}
+                      onClick={() => setSlideIdx(idx)}
+                      className="flex h-6 items-center rounded-full px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`block h-2 rounded-full transition-all ${
+                          idx === slideIdx ? "w-6 bg-[var(--cf-accent)]" : "w-2 bg-[var(--cf-border-strong)]"
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={slideIdx >= activeFile.slides.length - 1}
+                  onClick={() =>
+                    setSlideIdx((i) => Math.min(activeFile.slides!.length - 1, i + 1))
+                  }
+                  className={btn.secondarySm}
+                >
+                  <span>Next</span>
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Video preview */}
+          {activeFile.kind === "video" && (
+            <div className="p-4 sm:p-5">
+              <div className="relative aspect-[16/9] overflow-hidden rounded-[12px] border border-[var(--cf-border)] bg-[var(--cf-well)]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/demo-apps/ride.webp"
+                  alt="Ride video preview"
+                  className="h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 flex items-center justify-center p-4">
+                  <div className="inline-flex items-center gap-2 rounded-full bg-[var(--cf-raised)] px-4 py-2 text-center text-[12.5px] font-semibold text-[var(--cf-text)] shadow-[var(--cf-shadow-panel)]">
+                    <Play className="size-3.5 shrink-0 fill-current" aria-hidden="true" />
+                    <span>Red Hook Golden-Hour Ride Clip (0:18 · 33.3k views)</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </Card>
+      ) : (
+        <Card>
+          <EmptyState icon={<FileText className="size-5" />} title="Select a file to inspect." />
+        </Card>
+      )}
+    </AppPage>
   );
 }

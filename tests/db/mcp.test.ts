@@ -6,6 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
+import { BRAND } from "../../src/lib/brand";
 import { createCompanySchema } from "../../src/lib/schemas";
 import { createApiKey, issueTokenPair } from "../../src/server/api/credentials";
 import { OPERATIONS } from "../../src/server/api/operations";
@@ -180,7 +181,7 @@ describe("legacy clients (initialize handshake)", () => {
     const init = result(body);
     assert.equal(init.protocolVersion, "2025-06-18");
     assert.deepEqual(init.capabilities, { tools: { listChanged: false } });
-    assert.equal((init.serverInfo as Body).name, "cofounder");
+    assert.equal((init.serverInfo as Body).name, BRAND.id);
     assert.match(String(init.instructions), /MCP Co \(mcp\.test\)/);
     assert.match(String(init.instructions), /approval/);
     assert.equal(init.resultType, undefined, "legacy results carry no resultType");
@@ -261,7 +262,7 @@ describe("modern clients (2026-07-28)", () => {
     assert.equal(discover.resultType, "complete");
     assert.deepEqual(discover.supportedVersions, [MODERN, "2025-11-25", "2025-06-18", "2025-03-26"]);
     assert.deepEqual(discover.capabilities, { tools: { listChanged: false } });
-    assert.equal(((discover._meta as Body)["io.modelcontextprotocol/serverInfo"] as Body).name, "cofounder");
+    assert.equal(((discover._meta as Body)["io.modelcontextprotocol/serverInfo"] as Body).name, BRAND.id);
     assert.equal(typeof discover.instructions, "string");
     assert.equal(typeof discover.ttlMs, "number");
     assert.equal(discover.cacheScope, "private");

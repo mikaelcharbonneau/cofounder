@@ -1,133 +1,132 @@
 @import "tailwindcss";
 
-@font-face {
-  font-family: "ttNeoris";
-  src: url("/fonts/tt-neoris.woff2") format("woff2");
-  font-display: swap;
-}
+/* `dark:` follows the theme toggle (the .dark class on <html>), not the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
 
-@font-face {
-  font-family: "mondwest";
-  src: url("/fonts/ppmondwest.woff2") format("woff2");
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "departureMono";
-  src: url("/fonts/departure-mono.woff2") format("woff2");
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "InterTitle";
-  src: url("/fonts/inter.woff2") format("woff2");
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "anotherSans";
-  src: url("/fonts/another-sans.woff2") format("woff2");
-  font-display: swap;
-}
+/* Self-hosted open fonts (OFL), bundled by @fontsource-variable and imported in app/layout.tsx. */
 
 :root {
   color-scheme: light;
-  --font-tt-neoris: "ttNeoris", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mondwest: "mondwest", Georgia, serif;
-  --font-departure-mono: "departureMono", ui-monospace, SFMono-Regular, monospace;
-  --font-inter-title: "InterTitle", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-another-sans: "anotherSans", var(--font-tt-neoris);
+  --font-sans-ui: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display-ui: "Space Grotesk Variable", "Space Grotesk", var(--font-sans-ui);
+  --font-mono-ui: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --cf-font: var(--font-tt-neoris);
-  --cf-font-mark: var(--font-mondwest);
-  --cf-font-title: var(--font-inter-title);
-  --cf-font-mono: var(--font-departure-mono);
+  --cf-font: var(--font-sans-ui);
+  --cf-font-mark: var(--font-display-ui);
+  --cf-font-title: var(--font-display-ui);
+  --cf-font-mono: var(--font-mono-ui);
 
-  /* Exact Cofounder OS Light Mode Tokens (extracted from app.cofounder.co CSS) */
-  --cf-text: #202020;
-  --cf-text-2: rgba(32, 32, 32, 0.72);
-  --cf-text-3: rgba(32, 32, 32, 0.66);
-  --cf-text-90: rgba(32, 32, 32, 0.90);
-  --cf-text-80: rgba(32, 32, 32, 0.80);
-  --cf-text-70: rgba(32, 32, 32, 0.70);
-  --cf-text-50: rgba(32, 32, 32, 0.56);
-  --cf-text-40: rgba(32, 32, 32, 0.40);
-  --cf-text-30: rgba(32, 32, 32, 0.30);
+  /* Light theme. Ground, sidebar and cards; ink and greys; one cobalt accent. */
+  --cf-text: #15171a;
+  --cf-text-2: #4a4e56;
+  --cf-text-3: #60646c;
+  --cf-text-90: #22252a;
+  --cf-text-80: #33363c;
+  --cf-text-70: #4a4e56;
+  --cf-text-50: #60646c;
+  --cf-text-40: #6b6f77;
+  --cf-text-30: #a3a6ab;
 
-  --cf-surface: #fcfcf9;
-  --cf-surface-2: #fbfbf8;
+  --cf-canvas: #f5f5f1;
+  --cf-surface: #f5f5f1;
+  --cf-surface-2: #fafaf8;
+  --cf-workspace: #f5f5f1;
+  --cf-sidebar: #efefea;
   --cf-raised: #ffffff;
-  --cf-well: #f5f5f2;
-  --cf-pad: #f1f1ee;
-  --cf-canvas: #fafaf7;
-  --cf-workspace: #f3f3f0;
-  --cf-hover: rgba(32, 32, 32, 0.05);
-  --cf-border: rgba(32, 32, 32, 0.10);
-  --cf-border-subtle: rgba(32, 32, 32, 0.06);
+  --cf-well: #f0f0ec;
+  --cf-pad: #efefea;
+  --cf-hover: rgba(21, 23, 26, 0.05);
+  --cf-border: #e3e3dd;
+  --cf-border-subtle: #ecece7;
+  --cf-border-strong: #dcdcd5;
 
-  --cf-ring: #166cef;
-  --cf-unread: #008bff;
-  --cf-blue: #1c6fd9;
-  --cf-green: #2e9a4a;
-  --cf-amber: #b97c00;
-  --cf-red: #d43a2a;
-  --cf-chart-1: #559a12;
-  --cf-chart-2: #00979b;
-  --cf-chart-3: #1c6fd9;
-  --cf-chart-4: #b97c00;
-  --cf-chart-5: #8657ea;
+  --cf-accent: #2b4eea;
+  --cf-accent-hover: #2340c9;
+  --cf-accent-text: #2340c9;
+  --cf-accent-soft: #eef1fe;
+  --cf-on-accent: #ffffff;
+  --cf-ring: #2b4eea;
+  --cf-unread: #2b4eea;
+  --cf-blue: #2340c9;
 
-  --cf-ink: #202020;
+  --cf-green: #1d7a43;
+  --cf-green-soft: #e8f4ec;
+  --cf-amber: #a35c00;
+  --cf-amber-text: #8a4d00;
+  --cf-amber-soft: #fff1d9;
+  --cf-amber-border: #f1d9ae;
+  --cf-red: #c4321f;
+  --cf-red-soft: #fdecea;
+
+  --cf-chart-1: #2b4eea;
+  --cf-chart-2: #0f8b8d;
+  --cf-chart-3: #d98a00;
+  --cf-chart-4: #7a5af8;
+  --cf-chart-5: #3d9a50;
+
+  --cf-ink: #15171a;
   --cf-on-ink: #ffffff;
 
-  --cf-shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.06);
-  --cf-shadow-panel: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 0 20px rgba(0, 0, 0, 0.03), 0 15px 15px rgba(0, 0, 0, 0.02);
-  --cf-shadow-pad: inset 0 0 0 0.714px rgba(0, 0, 0, 0.05), inset 0 -0.714px 0.714px 0 #ffffff, inset 0 2.143px 2.143px 0 rgba(0, 0, 0, 0.06), 0 -1.429px 1.429px 0 rgba(0, 0, 0, 0.05), 0 1.429px 1.429px 0 rgba(255, 255, 255, 0.90);
-  --cf-shadow-tile: inset 0 1.5px #ffffff, inset 0 4px 4px rgba(255, 255, 255, 0.25), inset 0 -8px 4px rgba(0, 0, 0, 0.02), 0 2px 3px rgba(0, 0, 0, 0.07);
+  --cf-shadow-raised: 0 1px 2px rgba(21, 23, 26, 0.06);
+  --cf-shadow-panel: 0 0 0 1px var(--cf-border), 0 12px 32px rgba(21, 23, 26, 0.12);
+  --cf-shadow-pad: none;
+  --cf-shadow-tile: none;
 }
 
 .dark {
   color-scheme: dark;
-  --cf-text: #ffffff;
-  --cf-text-2: rgba(255, 255, 255, 0.72);
-  --cf-text-3: rgba(255, 255, 255, 0.55);
-  --cf-text-90: rgba(255, 255, 255, 0.90);
-  --cf-text-80: rgba(255, 255, 255, 0.80);
-  --cf-text-70: rgba(255, 255, 255, 0.70);
-  --cf-text-50: rgba(255, 255, 255, 0.55);
-  --cf-text-40: rgba(255, 255, 255, 0.40);
-  --cf-text-30: rgba(255, 255, 255, 0.30);
+  --cf-text: #f1f1ee;
+  --cf-text-2: #b9bbc0;
+  --cf-text-3: #a1a4aa;
+  --cf-text-90: #e4e5e2;
+  --cf-text-80: #cfd1d3;
+  --cf-text-70: #b9bbc0;
+  --cf-text-50: #a1a4aa;
+  --cf-text-40: #8d9096;
+  --cf-text-30: #5d6066;
 
-  --cf-surface: #232328;
-  --cf-surface-2: #29292e;
-  --cf-raised: #2f2f35;
-  --cf-well: #1c1c21;
-  --cf-pad: #17171b;
-  --cf-canvas: #16161a;
-  --cf-workspace: #1b1b20;
+  --cf-canvas: #131417;
+  --cf-surface: #131417;
+  --cf-surface-2: #17181c;
+  --cf-workspace: #131417;
+  --cf-sidebar: #18191d;
+  --cf-raised: #1c1d21;
+  --cf-well: #222428;
+  --cf-pad: #18191d;
   --cf-hover: rgba(255, 255, 255, 0.06);
-  --cf-border: rgba(255, 255, 255, 0.11);
-  --cf-border-subtle: rgba(255, 255, 255, 0.07);
+  --cf-border: #2c2e33;
+  --cf-border-subtle: #25272b;
+  --cf-border-strong: #383a40;
 
-  --cf-ring: #4087f2;
-  --cf-unread: #3da2ff;
-  --cf-blue: #3d86ee;
-  --cf-green: #3fb860;
-  --cf-amber: #e9a82e;
-  --cf-red: #ff5a4a;
-  --cf-chart-1: #86d64a;
-  --cf-chart-2: #1fbcbc;
-  --cf-chart-3: #3d86ee;
-  --cf-chart-4: #e9a82e;
-  --cf-chart-5: #a985f2;
+  --cf-accent: #4766f5;
+  --cf-accent-hover: #5b78ff;
+  --cf-accent-text: #93a6ff;
+  --cf-accent-soft: rgba(91, 120, 255, 0.16);
+  --cf-on-accent: #ffffff;
+  --cf-ring: #5b78ff;
+  --cf-unread: #5b78ff;
+  --cf-blue: #93a6ff;
 
-  --cf-ink: #ffffff;
-  --cf-on-ink: #202020;
+  --cf-green: #4cc27a;
+  --cf-green-soft: rgba(76, 194, 122, 0.14);
+  --cf-amber: #e8a33a;
+  --cf-amber-text: #f0b35a;
+  --cf-amber-soft: rgba(232, 163, 58, 0.14);
+  --cf-amber-border: rgba(232, 163, 58, 0.35);
+  --cf-red: #ff6b5a;
+  --cf-red-soft: rgba(255, 107, 90, 0.14);
 
-  --cf-shadow-raised: 0 2px 4px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --cf-shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 12px 28px rgba(0, 0, 0, 0.4);
-  --cf-shadow-pad: inset 0 0 0 1px rgba(0, 0, 0, 0.45), inset 0 2px 4px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.06);
-  --cf-shadow-tile: inset 0 1px rgba(255, 255, 255, 0.12), 0 2px 5px rgba(0, 0, 0, 0.4);
+  --cf-chart-1: #6b86ff;
+  --cf-chart-2: #2bb8b9;
+  --cf-chart-3: #f0b35a;
+  --cf-chart-4: #a78bfa;
+  --cf-chart-5: #5fc26f;
+
+  --cf-ink: #f1f1ee;
+  --cf-on-ink: #15171a;
+
+  --cf-shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --cf-shadow-panel: 0 0 0 1px var(--cf-border), 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
 * {
@@ -145,85 +144,96 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-.font-mark {
-  font-family: var(--cf-font-mark);
+.font-mark,
+.font-title-cf,
+.font-display {
+  font-family: var(--cf-font-title);
+  letter-spacing: -0.01em;
 }
 
 .font-mono-cf {
   font-family: var(--cf-font-mono);
 }
 
-.font-title-cf {
-  font-family: var(--cf-font-title);
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--cf-font-title);
+    letter-spacing: -0.01em;
+  }
 }
 
-/* Tactile Cofounder OS Surfaces */
+/* Components sit in a layer so utility classes (focus rings, text colors) can override them. */
+@layer components {
+/* Buttons. Primary: solid accent. Secondary / glass: white with a hairline border. */
 .cf-primary-pill {
-  background: linear-gradient(to top, #0f0f0f, #262626);
-  border: 2px solid #4f4f4f;
-  color: #ffffff;
-  box-shadow: 0 8px 16px -4px rgba(0, 0, 0, 0.25), 0 2px 4px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s ease;
+  background: var(--cf-accent);
+  border: 1px solid transparent;
+  color: var(--cf-on-accent);
+  transition: background-color 0.14s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s ease;
 }
 .cf-primary-pill:hover:not(:disabled) {
-  opacity: 0.93;
+  background: var(--cf-accent-hover);
 }
 .cf-primary-pill:active:not(:disabled) {
   transform: scale(0.985);
 }
 
-.cf-secondary-pill {
-  background: #ffffff;
-  border: 1px solid rgba(32, 32, 32, 0.12);
-  color: #202020;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), inset 0 1px 0 #ffffff;
-  transition: background-color 0.14s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.14s ease;
+.cf-secondary-pill,
+.cf-glass-btn {
+  background: var(--cf-raised);
+  border: 1px solid var(--cf-border-strong);
+  color: var(--cf-text);
+  box-shadow: var(--cf-shadow-raised);
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.cf-secondary-pill:hover:not(:disabled) {
-  background: #f8f8f5;
-  border-color: rgba(32, 32, 32, 0.20);
+.cf-secondary-pill:hover:not(:disabled),
+.cf-glass-btn:hover:not(:disabled) {
+  background: var(--cf-surface-2);
+  border-color: var(--cf-text-30);
 }
-.cf-secondary-pill:active:not(:disabled) {
-  transform: scale(0.985);
+.cf-secondary-pill:active:not(:disabled),
+.cf-glass-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.cf-ghost-btn {
+  background: transparent;
+  color: var(--cf-text-70);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.cf-ghost-btn:hover:not(:disabled) {
+  background: var(--cf-hover);
+  color: var(--cf-text);
 }
 
 .cf-workspace-pad {
   background: var(--cf-workspace);
-  box-shadow: var(--cf-shadow-pad);
 }
 
+/* Cards: white, hairline border, 14px corners where the markup sets them. */
 .cf-card {
   background: var(--cf-raised);
-  border: 1px solid var(--cf-border-subtle);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-}
-
-.cf-glass-btn {
-  background: var(--cf-raised);
   border: 1px solid var(--cf-border);
-  box-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.6);
-  color: var(--cf-text-90);
-  transition: all 0.14s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.cf-glass-btn:hover:not(:disabled) {
-  background: var(--cf-surface-2);
-  border-color: rgba(32, 32, 32, 0.18);
-}
-.cf-glass-btn:active:not(:disabled) {
-  transform: scale(0.97);
+  box-shadow: none;
 }
 
-.cf-rail-tile-face {
-  background: linear-gradient(rgba(0, 0, 0, 0.02), rgba(0, 0, 0, 0.02)), var(--cf-raised);
-  border: 0.5px solid var(--cf-border);
-  box-shadow: var(--cf-shadow-tile);
-  transition: transform 0.18s cubic-bezier(0.34, 1.35, 0.64, 1), box-shadow 0.15s ease;
+/* Text inputs share one look. */
+.cf-input {
+  background: var(--cf-raised);
+  border: 1px solid var(--cf-border-strong);
+  color: var(--cf-text);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
-.cf-rail-tile:hover .cf-rail-tile-face {
-  transform: translateY(-1px) scale(1.04);
+.cf-input::placeholder {
+  color: var(--cf-text-40);
 }
-.cf-rail-tile:active .cf-rail-tile-face {
-  transform: scale(0.95);
+.cf-input:focus {
+  outline: none;
+  border-color: var(--cf-accent);
+  box-shadow: 0 0 0 3px var(--cf-accent-soft);
+}
 }
 
 /* Dotted Canvas for Roadmap */

@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { BRAND } from "../../src/lib/brand";
 import {
   isBlockedHost,
   isMetadataDocumentClientId,
@@ -231,7 +232,7 @@ describe("discovery documents", () => {
       authorization_servers: [ORIGIN],
       scopes_supported: ["read", "write"],
       bearer_methods_supported: ["header"],
-      resource_name: "Cofounder",
+      resource_name: BRAND.name,
     });
   });
 

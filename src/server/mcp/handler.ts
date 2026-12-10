@@ -1,5 +1,5 @@
 /**
- * The Cofounder MCP server (Streamable HTTP, stateless), so a founder's own
+ * The MCP server (Streamable HTTP, stateless), so a founder's own
  * agent (Claude, ChatGPT, Codex, Cursor…) can run the company.
  *
  * It is dual-era:
@@ -27,12 +27,13 @@ import {
   type Operation,
 } from "../api/operations";
 import { protectedResourceMetadataUrl, publicOrigin } from "../api/origin";
+import { BRAND } from "../../lib/brand";
 
 export const MODERN_VERSIONS = ["2026-07-28"] as const;
 export const LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
 export const SUPPORTED_VERSIONS: string[] = [...MODERN_VERSIONS, ...LEGACY_VERSIONS];
 
-export const SERVER_INFO = { name: "cofounder", title: "Cofounder", version: "0.4.0" };
+export const SERVER_INFO = { name: BRAND.id, title: BRAND.name, version: "0.4.0" };
 
 const META_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_CLIENT_INFO = "io.modelcontextprotocol/clientInfo";
@@ -187,7 +188,7 @@ function toolDefinition(op: Operation) {
     name: op.name,
     title: op.title,
     description: op.needsApproval
-      ? `${op.description}\n\nThis only prepares a draft: the founder approves or declines it in the Cofounder dashboard.`
+      ? `${op.description}\n\nThis only prepares a draft: the founder approves or declines it in the ${BRAND.name} dashboard.`
       : op.description,
     inputSchema: externalInputSchema(op),
     annotations: op.annotations,
@@ -199,10 +200,10 @@ async function instructionsFor(sql: Sql, principal: ApiPrincipal): Promise<strin
   const name = company ? String(company.name) : "this company";
   const access = principal.scopes.includes("write") ? "read and change" : "read (but not change)";
   return [
-    `This server runs ${name}${company?.domain ? ` (${company.domain})` : ""} in Cofounder, an operating system for a small company: Mail, Messages, Tasks, Contacts, Calendar, Roadmap, Domains, Wallet, Files, Social and Ads.`,
+    `This server runs ${name}${company?.domain ? ` (${company.domain})` : ""} in ${BRAND.name}, an operating system for a small company: Mail, Messages, Tasks, Contacts, Calendar, Roadmap, Domains, Wallet, Files, Social and Ads.`,
     `You act as ${principal.userName || principal.userEmail} and may ${access} the company's records.`,
     "Call get_company first for the goal, status, credit and pending approvals; then list_records and get_record to look things up.",
-    "Tools that would reach the outside world (draft_email, draft_social_post, propose_ad_campaign, propose_domain) only prepare a draft and an approval card. A person approves or declines it in the Cofounder dashboard; you cannot approve it. Check with list_approvals.",
+    `Tools that would reach the outside world (draft_email, draft_social_post, propose_ad_campaign, propose_domain) only prepare a draft and an approval card. A person approves or declines it in the ${BRAND.name} dashboard; you cannot approve it. Check with list_approvals.`,
     "Only save contacts and facts you were given or found in a source you can cite; never invent people or email addresses.",
   ].join("\n");
 }

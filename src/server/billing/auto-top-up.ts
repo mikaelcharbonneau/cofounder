@@ -12,6 +12,7 @@ import type { CompanyWorkspace } from "../../lib/types";
 import type { Db } from "../db";
 import { billingMode, getStripe, stripeErrorMessage, type StripeApi } from "./config";
 import { fulfillPaymentIntent } from "./fulfill";
+import { BRAND } from "../../lib/brand";
 
 export const AUTO_TOP_UP_DAILY_LIMIT = 5;
 
@@ -61,7 +62,7 @@ export async function maybeAutoTopUp(db: Db, stripe: StripeApi, companyId: strin
         payment_method: String(row.payment_method_id),
         off_session: true,
         confirm: true,
-        description: "Cofounder auto-recharge",
+        description: `${BRAND.name} auto-recharge`,
         metadata: { company_id: companyId, kind: "auto_top_up" },
       },
       { idempotencyKey: `cofounder-auto-top-up-${companyId}-${claimedAt.getTime()}` }

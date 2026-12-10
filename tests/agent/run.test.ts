@@ -253,7 +253,7 @@ describe("runAgent tool loop", () => {
     assert.deepEqual(body.cache_control, { type: "ephemeral" });
     assert.equal(body.system.length, 1);
     assert.deepEqual(body.system[0].cache_control, { type: "ephemeral" });
-    assert.match(body.system[0].text, /You are Cofounder/);
+    assert.match(body.system[0].text, /You are the AI agent/);
     assert.deepEqual(body.output_config, { effort: "medium" });
 
     const names = body.tools.map((t: { name: string }) => t.name);

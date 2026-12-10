@@ -4,6 +4,7 @@
  * This deployment is its own authorization server, so issuer = origin.
  */
 import { SCOPES } from "../api/credentials";
+import { BRAND } from "../../lib/brand";
 
 /** The authorization endpoint: validates the request, then sends the browser to the consent page. */
 export const AUTHORIZE_PATH = "/api/oauth/authorize";
@@ -19,7 +20,7 @@ export function protectedResourceMetadata(origin: string, resource: string) {
     authorization_servers: [origin],
     scopes_supported: [...SCOPES],
     bearer_methods_supported: ["header"],
-    resource_name: "Cofounder",
+    resource_name: BRAND.name,
   };
 }
 
