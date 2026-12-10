@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { Plus, ArrowUp, ChevronRight, Check, X, Sparkles } from "lucide-react";
-import { AppViewId, ApprovalCard, COFOUNDER_APPS, CompanyWorkspace } from "../../lib/types";
+import { ArrowUp, ChevronRight, Check, Clock, LoaderCircle, X, Sparkles } from "lucide-react";
+import { AgentToolCall, AppViewId, ApprovalCard, COFOUNDER_APPS, CompanyWorkspace } from "../../lib/types";
 import { useCofounderStore } from "../../lib/store";
+import { BrandMark } from "../brand/BrandMark";
+import { btn } from "./ui";
 
 const QUICK_SUGGESTIONS = [
   "Plan this week's tasks toward our goal",
@@ -47,6 +49,25 @@ const SENT_EMAIL_COPY = {
   approved: "Approved: sent from your mailbox",
   declined: "Declined: nothing was sent",
 };
+
+const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)]";
+
+/** The agent's small avatar beside its messages. */
+function AgentAvatar() {
+  return <BrandMark size={26} className="mt-px" />;
+}
+
+function StepStatusIcon({ status }: { status: AgentToolCall["status"] }) {
+  if (status === "running") {
+    return <LoaderCircle className="mt-[3px] size-3.5 shrink-0 animate-spin text-[var(--cf-accent)]" role="img" aria-label="Running" />;
+  }
+  if (status === "approval_needed") {
+    return <Clock className="mt-[3px] size-3.5 shrink-0 text-[var(--cf-amber-text)]" role="img" aria-label="Needs approval" />;
+  }
+  return (
+    <Check className="mt-[3px] size-3.5 shrink-0 text-[var(--cf-green)]" strokeWidth={2.6} role="img" aria-label="Done" />
+  );
+}
 
 export function ChatPanel({
   company,
@@ -92,129 +113,130 @@ export function ChatPanel({
     await sendAgentPrompt(company.id, prompt, onOpenApp);
   };
 
+  const status = agentWorking
+    ? { label: "Working", className: "bg-[var(--cf-accent-soft)] text-[var(--cf-accent-text)]", dot: "bg-[var(--cf-accent)] animate-cf-pulse" }
+    : agentOffline
+      ? { label: "Offline", className: "bg-[var(--cf-well)] text-[var(--cf-text-50)]", dot: "bg-[var(--cf-text-30)]" }
+      : { label: "Ready", className: "bg-[var(--cf-green-soft)] text-[var(--cf-green)]", dot: "bg-[var(--cf-green)]" };
+
   return (
-    <aside className="flex h-full w-full flex-col bg-[var(--cf-canvas)] text-[var(--cf-text)] md:w-[328px] lg:w-[356px] shrink-0">
-      {/* Cofounder Sunflower Header Capsule */}
-      <div className="flex flex-col items-center gap-2.5 px-5 pt-4 pb-2">
-        <div className="relative flex flex-col items-center">
-          <div
-            className={`relative flex size-[62px] items-center justify-center rounded-full bg-[var(--cf-raised)] shadow-[0_2px_10px_rgba(0,0,0,0.07),0_0_0_1px_var(--cf-border-subtle)] transition-transform duration-300 ${
-              agentWorking ? "scale-105" : "hover:scale-105"
-            }`}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/brand/sunflower-color.svg"
-              alt="Cofounder sunflower"
-              className="size-10"
-              style={{ imageRendering: "pixelated" }}
-            />
-            <span
-              className={`absolute right-0.5 bottom-0.5 size-3 rounded-full border-2 border-[var(--cf-raised)] ${
-                agentWorking ? "bg-[#3d86ee] animate-cf-pulse" : "bg-[#2e9a4a]"
-              }`}
-            />
-          </div>
-          <div className="-mt-2 z-10 flex h-[28px] items-center gap-1.5 rounded-full bg-[var(--cf-raised)] px-3.5 shadow-[0_0_0_1px_var(--cf-border),0_3px_8px_-4px_rgba(0,0,0,0.16)]">
-            <span className="font-mark text-[17px] leading-none text-[var(--cf-text)]">
-              Cofounder
-            </span>
-          </div>
-        </div>
-
-        {/* Live Agent Status Line */}
-        <div className="flex min-h-[18px] items-center justify-center gap-1.5 text-[11.5px] text-[var(--cf-text-50)]">
-          <span
-            className={`size-[5.5px] rounded-full ${
-              agentWorking ? "bg-[#3d86ee] animate-cf-pulse" : agentOffline ? "bg-[#b0b0a8]" : "bg-[#559a12]"
-            }`}
-          />
-          <span className="truncate max-w-[260px]">
-            {agentWorking
-              ? agentActivityText || "Cofounder is working…"
+    <aside aria-label="Agent" className="flex h-full w-full min-w-0 flex-col bg-[var(--cf-raised)] text-[var(--cf-text)]">
+      {/* Header */}
+      <div className="flex h-[60px] shrink-0 items-center gap-2.5 border-b border-[var(--cf-border-subtle)] pr-3 pl-[18px]">
+        <h2 className="m-0 text-[16px] font-semibold">Agent</h2>
+        <span
+          role="status"
+          title={
+            agentWorking
+              ? agentActivityText || "The agent is working…"
               : agentOffline
-                ? "Agent offline: no API key on the server"
-                : `Working on ${company.name}`}
-          </span>
-        </div>
+                ? "The agent is offline: the server isn’t connected to Claude"
+                : `Working on ${company.name}`
+          }
+          className={`inline-flex h-6 items-center gap-1.5 rounded-full px-[9px] text-[12px] font-medium ${status.className}`}
+        >
+          <span aria-hidden="true" className={`size-[7px] rounded-full ${status.dot}`} />
+          {status.label}
+          {agentOffline && !agentWorking && (
+            <span className="sr-only">: the server isn’t connected to Claude</span>
+          )}
+        </span>
+      </div>
 
-        {/* Company Goal Progress Bar */}
-        <div className="w-full rounded-[10px] bg-[var(--cf-well)] px-3 py-2 border border-[var(--cf-border-subtle)]">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-medium text-[var(--cf-text-80)] truncate">
-              Goal: {company.goalTitle || "not set yet"}
+      {/* Company goal */}
+      <div className="shrink-0 px-4 pt-3">
+        <div className="rounded-[12px] border border-[var(--cf-border-subtle)] bg-[var(--cf-surface-2)] px-3 py-2.5">
+          <div className="flex items-baseline justify-between gap-3 text-[12px]">
+            <span className="min-w-0 truncate text-[var(--cf-text-80)]">
+              <span className="font-semibold text-[var(--cf-text-50)]">Goal: </span>
+              <span className="font-medium">{company.goalTitle || "not set yet"}</span>
             </span>
-            <span className="font-mono-cf text-[10.5px] font-medium text-[#559a12]">
+            <span className="font-mono-cf shrink-0 text-[11.5px] font-medium text-[var(--cf-text-70)]">
               {company.goalCurrent}/{company.goalTarget} ({progressPct}%)
             </span>
           </div>
-          <div className="mt-1.5 h-[4px] w-full overflow-hidden rounded-full bg-[var(--cf-border)]">
+          <div
+            role="progressbar"
+            aria-label="Goal progress"
+            aria-valuemin={0}
+            aria-valuemax={company.goalTarget}
+            aria-valuenow={company.goalCurrent}
+            className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--cf-border)]"
+          >
             <div
-              className="h-full rounded-full bg-[#7ba644] transition-all duration-500"
+              className="h-full rounded-full bg-[var(--cf-accent)] transition-all duration-500"
               style={{ width: `${progressPct}%` }}
             />
           </div>
         </div>
       </div>
 
-      {/* Chat Stream */}
-      <div
-        ref={scrollRef}
-        className="cf-scroll flex-1 overflow-y-auto px-4 py-3 space-y-4"
-      >
+      {/* Conversation */}
+      <div ref={scrollRef} className="cf-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[18px] py-4">
         <div className="flex justify-center">
-          <span className="rounded-full bg-[var(--cf-well)] px-2.5 py-0.5 text-[10.5px] font-medium text-[var(--cf-text-50)]">
+          <span className="rounded-full bg-[var(--cf-well)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--cf-text-50)]">
             Today
           </span>
         </div>
 
-        {company.chat.map((turn) => (
-          <div key={turn.id} className="flex flex-col gap-2">
-            {turn.role === "user" ? (
-              <div className="flex flex-col items-end">
-                <div className="max-w-[86%] whitespace-pre-wrap break-words rounded-[15px] bg-[#dcecff] dark:bg-[#1e3a5f] px-3 py-2 text-[12.5px] leading-[1.48] text-[#173e66] dark:text-[#e0f0ff]">
-                  {turn.text}
-                </div>
-                <span className="mt-0.5 pr-1 text-[10px] text-[var(--cf-text-40)]">
-                  {turn.timestamp}
-                </span>
+        {company.chat.map((turn) =>
+          turn.role === "user" ? (
+            <div key={turn.id} className="flex flex-col items-end">
+              <div className="max-w-[82%] whitespace-pre-wrap break-words rounded-[14px_14px_4px_14px] bg-[var(--cf-pad)] px-[13px] py-2.5 text-[13.5px] leading-normal text-[var(--cf-text)]">
+                {turn.text}
               </div>
-            ) : (
-              <div className="flex flex-col gap-2">
+              <span className="mt-1 pr-1 text-[11px] text-[var(--cf-text-50)]">{turn.timestamp}</span>
+            </div>
+          ) : (
+            <div key={turn.id} className="flex items-start gap-2.5">
+              <AgentAvatar />
+              <div className="flex min-w-0 flex-1 flex-col gap-2.5">
                 {turn.explanation && (
-                  <p className="text-[12.5px] leading-[1.5] text-[var(--cf-text-70)]">
-                    {turn.explanation}
-                  </p>
+                  <p className="m-0 mt-[3px] text-[13px] leading-[1.55] text-[var(--cf-text-70)]">{turn.explanation}</p>
                 )}
 
-                {/* Agent Tool Call Cards (Clickable to open the exact Cofounder OS app!) */}
+                {/* The steps the agent took; each opens the app it worked in */}
                 {turn.toolCalls && turn.toolCalls.length > 0 && (
-                  <div className="flex flex-col gap-1.5">
-                    {turn.toolCalls.map((tc) => {
-                      const expanded = !!expandedTools[tc.id];
-                      return (
-                        <div
-                          key={tc.id}
-                          className="cf-card group rounded-[11px] p-2 transition-colors hover:border-[var(--cf-border)]"
-                        >
-                          <div className="flex items-center gap-2.5">
+                  <div className="flex flex-col gap-2 rounded-[10px] border border-[var(--cf-border-subtle)] bg-[var(--cf-surface-2)] px-3 py-2.5">
+                    <span className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[var(--cf-text-50)]">
+                      {(() => {
+                        const total = turn.toolCalls.length;
+                        const done = turn.toolCalls.filter((tc) => tc.status === "completed").length;
+                        const noun = total === 1 ? "step" : "steps";
+                        return done === total ? `${total} ${noun} done` : `${done} of ${total} ${noun} done`;
+                      })()}
+                    </span>
+                    <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                      {turn.toolCalls.map((tc) => {
+                        const expanded = !!expandedTools[tc.id];
+                        return (
+                          <li key={tc.id} className="group flex items-start gap-2">
+                            <StepStatusIcon status={tc.status} />
                             <button
                               type="button"
                               onClick={() => onOpenApp(tc.app)}
-                              className="flex flex-1 items-center gap-2.5 text-left min-w-0"
+                              className={`min-w-0 flex-1 rounded-[4px] text-left ${focusRing}`}
                             >
-                              <span className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-[var(--cf-well)] border border-[var(--cf-border-subtle)]">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img src={tc.icon} alt="" className="size-4.5" />
+                              <span className="block break-words text-[12.5px] leading-snug text-[var(--cf-text-80)] group-hover:text-[var(--cf-accent-text)]">
+                                {tc.title}
                               </span>
-                              <span className="flex-1 min-w-0">
-                                <span className="block truncate text-[12px] font-medium text-[var(--cf-text)] group-hover:text-[var(--cf-blue)]">
-                                  {tc.title}
-                                </span>
-                                <span className="block truncate text-[11px] text-[var(--cf-text-50)]">
+                              {tc.subtitle && (
+                                <span className="block truncate text-[11.5px] leading-snug text-[var(--cf-text-50)]">
                                   {tc.subtitle}
                                 </span>
-                              </span>
+                              )}
+                              {tc.badges && tc.badges.length > 0 && (
+                                <span className="mt-1 flex flex-wrap gap-1">
+                                  {tc.badges.map((b) => (
+                                    <span
+                                      key={b}
+                                      className="inline-flex h-5 items-center rounded-[6px] border border-[var(--cf-border-subtle)] bg-[var(--cf-raised)] px-1.5 text-[11px] font-medium text-[var(--cf-text-70)]"
+                                    >
+                                      {b}
+                                    </span>
+                                  ))}
+                                </span>
+                              )}
                             </button>
                             <button
                               type="button"
@@ -223,164 +245,175 @@ export function ChatPanel({
                                 onOpenApp(tc.app);
                               }}
                               title={`Open ${tc.appLabel}`}
-                              className="flex size-6 shrink-0 items-center justify-center rounded-md text-[var(--cf-text-40)] hover:bg-[var(--cf-hover)] hover:text-[var(--cf-text)]"
+                              aria-label={`Open ${tc.appLabel}`}
+                              className={`-my-0.5 flex size-7 shrink-0 items-center justify-center rounded-[7px] text-[var(--cf-text-50)] hover:bg-[var(--cf-hover)] hover:text-[var(--cf-text)] ${focusRing}`}
                             >
-                              <ChevronRight className="size-3.5" />
+                              <ChevronRight className="size-3.5" aria-hidden="true" />
                             </button>
-                          </div>
-                          {tc.badges && tc.badges.length > 0 && (
-                            <div className="mt-1.5 flex flex-wrap gap-1 pl-9">
-                              {tc.badges.map((b) => (
-                                <span
-                                  key={b}
-                                  className="rounded-full bg-[var(--cf-well)] px-2 py-0.5 text-[10px] font-medium text-[var(--cf-text-70)]"
-                                >
-                                  {b}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
                 )}
 
                 {turn.text && (
-                  <p className="whitespace-pre-wrap break-words text-[12.5px] leading-[1.52] text-[var(--cf-text-90)]">
+                  <p className="m-0 mt-[3px] whitespace-pre-wrap break-words text-[13.5px] leading-[1.55] text-[var(--cf-text)]">
                     {turn.text}
                   </p>
                 )}
 
                 {turn.proofSummary && (
-                  <div className="rounded-[9px] bg-[var(--cf-well)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--cf-text-70)] border border-[var(--cf-border-subtle)]">
+                  <div className="rounded-[9px] border border-[var(--cf-border-subtle)] bg-[var(--cf-well)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--cf-text-70)]">
                     {turn.proofSummary}
                   </div>
                 )}
 
-                {/* Human-in-the-loop approval cards */}
+                {/* Steps that wait for a person's approval */}
                 {turn.approvals?.map((approval) => {
                   const copy =
                     approval.kind === "send_email" && company.mailbox?.connected
                       ? SENT_EMAIL_COPY
                       : APPROVAL_COPY[approval.kind];
                   const busy = !!busyApprovals[approval.id];
+                  const appLabel = COFOUNDER_APPS[approval.app]?.label ?? "app";
+                  const inspect = (
+                    <button
+                      type="button"
+                      onClick={() => onOpenApp(approval.app)}
+                      className={`inline-flex h-9 items-center rounded-[6px] px-1.5 text-[13px] font-medium text-[var(--cf-accent-text)] hover:underline ${focusRing}`}
+                    >
+                      Open in {appLabel}
+                    </button>
+                  );
                   return (
                     <div
                       key={approval.id}
-                      className="rounded-[12px] border border-[#e9a82e]/40 bg-[#fffaf0] dark:bg-[#2a2418] p-3 shadow-xs"
+                      className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--cf-amber-border)] bg-[var(--cf-amber-soft)]/45 p-3.5"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#e9a82e]/20 px-2 py-0.5 text-[10px] font-semibold text-[#9a6500] dark:text-[#f2b52b]">
-                          {approval.status === "pending" ? "Needs your approval" : "Decided"}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onOpenApp(approval.app)}
-                          className="text-[11px] font-medium text-[var(--cf-blue)] hover:underline"
-                        >
-                          Inspect in {COFOUNDER_APPS[approval.app]?.label ?? "app"} →
-                        </button>
+                      <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--cf-amber-text)]">
+                        <Clock className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
+                        {approval.status === "pending" ? "Needs your approval" : "Decided"}
+                      </span>
+                      <div className="flex flex-col gap-[3px]">
+                        <p className="m-0 text-[14px] font-semibold text-[var(--cf-text)]">{approval.title}</p>
+                        <p className="m-0 text-[12.5px] leading-[1.45] text-[var(--cf-text-70)]">
+                          {approval.description}
+                        </p>
                       </div>
-                      <p className="mt-1.5 text-[12.5px] font-semibold text-[var(--cf-text)]">{approval.title}</p>
-                      <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--cf-text-70)]">
-                        {approval.description}
-                      </p>
                       {approval.status === "pending" ? (
-                        <div className="mt-2.5 flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() => void decide(approval, true)}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[8px] bg-[#202020] dark:bg-white px-3 py-1.5 text-[11.5px] font-medium text-white dark:text-[#202020] hover:opacity-90 disabled:opacity-50"
+                            className={btn.primarySm}
                           >
-                            <Check className="size-3.5" />
+                            <Check className="size-3.5" aria-hidden="true" />
                             {busy ? "Saving…" : copy.approve}
                           </button>
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() => void decide(approval, false)}
-                            className="cf-glass-btn inline-flex items-center justify-center gap-1 rounded-[8px] px-2.5 py-1.5 text-[11.5px] font-medium disabled:opacity-50"
+                            className={btn.secondarySm}
                           >
-                            <X className="size-3.5" />
+                            <X className="size-3.5" aria-hidden="true" />
                             Decline
                           </button>
+                          {inspect}
                         </div>
                       ) : (
-                        <div
-                          className={`mt-2 flex items-center gap-1.5 text-[11px] font-medium ${
-                            approval.status === "approved" ? "text-[#2e9a4a]" : "text-[var(--cf-text-50)]"
-                          }`}
-                        >
-                          {approval.status === "approved" ? <Check className="size-3.5" /> : <X className="size-3.5" />}
-                          {approval.status === "approved" ? copy.approved : copy.declined}
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                          <div
+                            className={`flex items-center gap-1.5 text-[12px] font-medium ${
+                              approval.status === "approved" ? "text-[var(--cf-green)]" : "text-[var(--cf-text-50)]"
+                            }`}
+                          >
+                            {approval.status === "approved" ? (
+                              <Check className="size-3.5 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <X className="size-3.5 shrink-0" aria-hidden="true" />
+                            )}
+                            {approval.status === "approved" ? copy.approved : copy.declined}
+                          </div>
+                          {inspect}
                         </div>
                       )}
                     </div>
                   );
                 })}
               </div>
-            )}
-          </div>
-        ))}
+            </div>
+          )
+        )}
 
         {agentWorking && (
-          <div className="flex items-center gap-2 rounded-[11px] bg-[var(--cf-well)] px-3 py-2 text-[11.5px] text-[var(--cf-text-70)]">
-            <Sparkles className="size-3.5 text-[#3d86ee] animate-spin" />
-            <span>{agentActivityText || "Cofounder is executing tools…"}</span>
+          <div className="flex items-center gap-2.5">
+            <AgentAvatar />
+            <span className="inline-flex min-w-0 items-center gap-2 text-[13px] text-[var(--cf-text-70)]">
+              <LoaderCircle className="size-3.5 shrink-0 animate-spin text-[var(--cf-accent)]" aria-hidden="true" />
+              <span className="min-w-0">{agentActivityText || "The agent is working…"}</span>
+            </span>
           </div>
         )}
       </div>
 
-      {/* Quick Suggestion Pills */}
-      <div className="flex gap-1.5 overflow-x-auto px-3.5 pb-2 no-scrollbar">
-        {QUICK_SUGGESTIONS.slice(0, 3).map((sug) => (
-          <button
-            key={sug}
-            type="button"
-            disabled={agentWorking}
-            onClick={() => void sendAgentPrompt(company.id, sug, onOpenApp)}
-            className="shrink-0 rounded-full border border-[var(--cf-border)] bg-[var(--cf-raised)] px-2.5 py-1 text-[10.5px] text-[var(--cf-text-70)] hover:border-[var(--cf-text-40)] hover:text-[var(--cf-text)] transition-colors disabled:opacity-50"
-          >
-            {sug}
-          </button>
-        ))}
-      </div>
+      {/* Suggestions and composer */}
+      <div className="flex shrink-0 flex-col gap-2.5 px-4 pt-3 pb-4">
+        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {QUICK_SUGGESTIONS.slice(0, 3).map((sug) => (
+            <button
+              key={sug}
+              type="button"
+              disabled={agentWorking}
+              onClick={() => void sendAgentPrompt(company.id, sug, onOpenApp)}
+              className={`h-[30px] shrink-0 rounded-full border border-[var(--cf-border)] bg-[var(--cf-raised)] px-[11px] text-[12px] text-[var(--cf-text-70)] transition-colors hover:border-[var(--cf-border-strong)] hover:text-[var(--cf-text)] disabled:opacity-50 ${focusRing}`}
+            >
+              {sug}
+            </button>
+          ))}
+        </div>
 
-      {/* Exact Pill Composer */}
-      <div className="px-3.5 pb-3.5">
         <form
           onSubmit={handleSubmit}
-          className="relative flex items-center gap-2 rounded-[22px] bg-[var(--cf-raised)] px-2 py-1.5 shadow-[0_0_0_0.5px_rgba(0,0,0,0.10),0_2px_4px_rgba(0,0,0,0.04),0_4px_10px_-2px_rgba(0,0,0,0.06)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.12)]"
+          className="flex flex-col gap-2 rounded-[14px] border border-[var(--cf-border-strong)] bg-[var(--cf-raised)] py-2.5 pr-3 pl-3.5 shadow-[var(--cf-shadow-raised)] transition-[border-color,box-shadow] focus-within:border-[var(--cf-accent)] focus-within:shadow-[0_0_0_3px_var(--cf-accent-soft)]"
         >
-          <button
-            type="button"
-            onClick={() => {
-              const random = QUICK_SUGGESTIONS[Math.floor(Math.random() * QUICK_SUGGESTIONS.length)];
-              setInput(random);
-            }}
-            title="Insert prompt idea"
-            className="flex size-7 shrink-0 items-center justify-center rounded-full border border-[var(--cf-border)] bg-[var(--cf-well)] text-[var(--cf-text-70)] hover:text-[var(--cf-text)]"
-          >
-            <Plus className="size-3.5" />
-          </button>
+          <label htmlFor="agent-input" className="sr-only">
+            Message the agent
+          </label>
           <input
+            id="agent-input"
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={`Message Cofounder…`}
+            placeholder={`Ask the agent to do anything for ${company.name}…`}
             disabled={agentWorking}
-            className="h-7 flex-1 bg-transparent text-[12.5px] text-[var(--cf-text)] placeholder:text-[var(--cf-text-40)] focus:outline-none"
+            className="h-9 w-full min-w-0 bg-transparent text-[13.5px] text-[var(--cf-text)] placeholder:text-[var(--cf-text-40)] focus:outline-none disabled:opacity-60"
           />
-          <button
-            type="submit"
-            disabled={!input.trim() || agentWorking}
-            aria-label="Send message"
-            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#202020] dark:bg-white text-white dark:text-[#202020] transition-opacity disabled:opacity-30"
-          >
-            <ArrowUp className="size-3.5" strokeWidth={2.4} />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                const random = QUICK_SUGGESTIONS[Math.floor(Math.random() * QUICK_SUGGESTIONS.length)];
+                setInput(random);
+              }}
+              title="Insert prompt idea"
+              aria-label="Insert prompt idea"
+              className={`flex size-9 shrink-0 items-center justify-center rounded-[9px] border border-[var(--cf-border)] bg-[var(--cf-raised)] text-[var(--cf-text-70)] transition-colors hover:bg-[var(--cf-hover)] hover:text-[var(--cf-text)] ${focusRing}`}
+            >
+              <Sparkles className="size-4" aria-hidden="true" />
+            </button>
+            <span className="flex-1" />
+            <button
+              type="submit"
+              disabled={!input.trim() || agentWorking}
+              aria-label="Send message"
+              className={`cf-primary-pill flex size-10 shrink-0 items-center justify-center rounded-[10px] disabled:opacity-40 ${focusRing}`}
+            >
+              <ArrowUp className="size-4" strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          </div>
         </form>
       </div>
     </aside>

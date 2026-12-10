@@ -1,10 +1,40 @@
 "use client";
 
 import React, { useState } from "react";
-import { Search, Send, Plus } from "lucide-react";
+import { ArrowLeft, ArrowUp, MessageCircle, Plus, Search, Zap } from "lucide-react";
 import { CompanyWorkspace, SmsDmConversation } from "../../../lib/types";
 import { useCofounderStore } from "../../../lib/store";
 import { toast } from "sonner";
+import { AppHeader, Badge, EmptyState, btn, inputClass } from "../ui";
+
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)]";
+
+const AVATAR_TONES = [
+  "bg-[var(--cf-accent-soft)] text-[var(--cf-accent-text)]",
+  "bg-[var(--cf-green-soft)] text-[var(--cf-green)]",
+  "bg-[var(--cf-amber-soft)] text-[var(--cf-amber-text)]",
+  "bg-[var(--cf-well)] text-[var(--cf-text-70)]",
+];
+
+function avatarTone(seed: string) {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  return AVATAR_TONES[h % AVATAR_TONES.length];
+}
+
+function initialsOf(name: string) {
+  return name
+    .split(" ")
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2);
+}
+
+/** "Instagram DM", "TikTok DM", "Text · SMS". */
+function channelLabel(c: SmsDmConversation) {
+  return c.channel === "DMs" ? `${c.platform} DM` : `Text · ${c.platform}`;
+}
 
 export function MessagesApp({ company }: { company: CompanyWorkspace }) {
   const { updateCompany } = useCofounderStore();
@@ -15,6 +45,8 @@ export function MessagesApp({ company }: { company: CompanyWorkspace }) {
   const [addingConvo, setAddingConvo] = useState(false);
   const [newName, setNewName] = useState("");
   const [newHandle, setNewHandle] = useState("");
+  // On narrow screens only one pane shows at a time.
+  const [mobilePane, setMobilePane] = useState<"list" | "detail">("list");
 
   const filtered = company.messages.filter((c) => {
     const channelMatch = filter === "All" || c.channel === filter;
@@ -91,146 +123,172 @@ export function MessagesApp({ company }: { company: CompanyWorkspace }) {
     toast.success(`Started ${created.platform} thread with ${created.name}`);
   };
 
+  const backButton = (
+    <button
+      type="button"
+      onClick={() => setMobilePane("list")}
+      className={`${btn.icon} @min-[640px]:hidden`}
+      aria-label="Back to conversations"
+    >
+      <ArrowLeft className="size-4" />
+    </button>
+  );
+
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      <header className="flex items-center justify-between border-b border-[var(--cf-border-subtle)] bg-[var(--cf-surface)] px-4 py-2.5 shrink-0">
-        <div className="flex items-center gap-2.5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/app-rail/rail-messages.svg" alt="" className="size-5" />
-          <h2 className="text-[14px] font-semibold text-[var(--cf-text)]">Messages</h2>
-          <div className="ml-2 inline-flex rounded-[8px] bg-[var(--cf-well)] p-0.5 border border-[var(--cf-border-subtle)]">
-            {(["All", "Texts", "DMs"] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setFilter(tab)}
-                className={`rounded-[6px] px-2.5 py-0.5 text-[11.5px] font-medium transition-colors ${
-                  filter === tab
-                    ? "bg-[var(--cf-raised)] text-[var(--cf-text)] shadow-2xs"
-                    : "text-[var(--cf-text-50)] hover:text-[var(--cf-text)]"
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
-        </div>
+    <div className="@container flex h-full min-h-0 flex-col gap-4 px-4 py-5 sm:px-6 md:px-8 md:py-7">
+      <AppHeader
+        title="Messages"
+        subtitle="Texts and DMs with your customers, in one place."
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              setAddingConvo(true);
+              setMobilePane("list");
+            }}
+            className={btn.primary}
+          >
+            <Plus className="size-4" />
+            <span>New conversation</span>
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => setAddingConvo(true)}
-          className="cf-glass-btn inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium"
-        >
-          <Plus className="size-3.5" />
-          <span>New Thread</span>
-        </button>
-      </header>
-
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      <div className="cf-card flex min-h-0 flex-1 overflow-hidden rounded-[14px]">
         {/* Conversation List */}
-        <section className="flex w-full md:w-[320px] shrink-0 flex-col border-r border-[var(--cf-border-subtle)] bg-[var(--cf-surface)]">
-          <div className="p-2.5 border-b border-[var(--cf-border-subtle)]">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-[var(--cf-text-40)]" />
+        <section
+          aria-label="Conversations"
+          className={`${mobilePane === "list" ? "flex" : "hidden"} min-h-0 w-full shrink-0 flex-col border-[var(--cf-border-subtle)] @min-[640px]:flex @min-[640px]:w-[280px] @min-[640px]:border-r @min-[900px]:w-[320px]`}
+        >
+          <div className="flex flex-col gap-2.5 border-b border-[var(--cf-border-subtle)] p-3">
+            <div
+              role="group"
+              aria-label="Channel"
+              className="grid grid-cols-3 gap-0.5 rounded-[10px] bg-[var(--cf-well)] p-[3px]"
+            >
+              {(["All", "Texts", "DMs"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  aria-pressed={filter === tab}
+                  onClick={() => setFilter(tab)}
+                  className={`h-8 rounded-[8px] text-[12.5px] transition-colors ${focusRing} ${
+                    filter === tab
+                      ? "bg-[var(--cf-raised)] font-semibold text-[var(--cf-text)] shadow-[var(--cf-shadow-raised)]"
+                      : "font-medium text-[var(--cf-text-70)] hover:text-[var(--cf-text)]"
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+            <label className="flex h-10 items-center gap-2 rounded-[9px] border border-[var(--cf-border-subtle)] bg-[var(--cf-surface)] px-3 text-[var(--cf-text-50)] transition-shadow focus-within:border-[var(--cf-accent)] focus-within:ring-[3px] focus-within:ring-[var(--cf-accent-soft)]">
+              <Search className="size-[15px] shrink-0" />
+              <span className="sr-only">Filter conversations</span>
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter loaded conversations"
-                className="h-7 w-full rounded-[7px] bg-[var(--cf-well)] pl-8 pr-2.5 text-[12px] text-[var(--cf-text)] placeholder:text-[var(--cf-text-40)] focus:outline-none"
+                className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--cf-text)] outline-none placeholder:text-[var(--cf-text-40)]"
               />
-            </div>
+            </label>
           </div>
 
           {addingConvo && (
             <form
               onSubmit={handleCreateConvo}
-              className="border-b border-[var(--cf-border-subtle)] bg-[var(--cf-well)] p-3 space-y-2"
+              aria-label="New conversation"
+              className="flex flex-col gap-2.5 border-b border-[var(--cf-border-subtle)] bg-[var(--cf-surface-2)] p-3"
             >
-              <input
-                type="text"
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="Contact name (e.g. Dana Liu)"
-                className="h-7 w-full rounded-[6px] border border-[var(--cf-border)] bg-[var(--cf-raised)] px-2.5 text-[12px]"
-              />
-              <input
-                type="text"
-                value={newHandle}
-                onChange={(e) => setNewHandle(e.target.value)}
-                placeholder="@instagram_handle or +1 phone"
-                className="h-7 w-full rounded-[6px] border border-[var(--cf-border)] bg-[var(--cf-raised)] px-2.5 text-[12px]"
-              />
-              <div className="flex justify-end gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setAddingConvo(false)}
-                  className="text-[11px] text-[var(--cf-text-50)] px-2"
-                >
+              <p className="m-0 text-[13px] font-semibold text-[var(--cf-text)]">New conversation</p>
+              <label className="flex flex-col gap-1">
+                <span className="text-[12px] font-medium text-[var(--cf-text-70)]">Name</span>
+                <input
+                  type="text"
+                  required
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Contact name (e.g. Dana Liu)"
+                  className={inputClass}
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[12px] font-medium text-[var(--cf-text-70)]">Instagram handle or phone</span>
+                <input
+                  type="text"
+                  value={newHandle}
+                  onChange={(e) => setNewHandle(e.target.value)}
+                  placeholder="@instagram_handle or +1 phone"
+                  className={`${inputClass} font-mono-cf`}
+                />
+              </label>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setAddingConvo(false)} className={btn.ghost}>
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="rounded-[6px] bg-[#202020] dark:bg-white px-2.5 py-1 text-[11px] font-medium text-white dark:text-[#202020]"
-                >
+                <button type="submit" className={btn.primary}>
                   Start
                 </button>
               </div>
             </form>
           )}
 
-          <ul className="cf-scroll flex-1 divide-y divide-[var(--cf-border-subtle)] overflow-y-auto">
+          <ul className="cf-scroll m-0 min-h-0 flex-1 list-none overflow-y-auto p-0">
             {filtered.map((c) => {
               const selected = active?.id === c.id;
-              const initials = c.name
-                .split(" ")
-                .map((p) => p[0])
-                .join("")
-                .slice(0, 2);
               return (
                 <li key={c.id}>
                   <button
                     type="button"
-                    onClick={() => handleSelect(c)}
-                    className={`flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors ${
+                    aria-current={selected ? "true" : undefined}
+                    onClick={() => {
+                      handleSelect(c);
+                      setMobilePane("detail");
+                    }}
+                    className={`flex w-full gap-[11px] border-b border-[var(--cf-border-subtle)] py-3 pl-4 pr-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--cf-ring)] ${
                       selected
-                        ? "bg-[#dcecff]/55 dark:bg-[#1e3a5f]/45"
+                        ? "bg-[var(--cf-accent-soft)]/60 shadow-[inset_3px_0_0_var(--cf-accent)]"
                         : "hover:bg-[var(--cf-hover)]"
                     }`}
                   >
-                    <div className="relative shrink-0">
-                      <span className="flex size-9 items-center justify-center rounded-full bg-[var(--cf-well)] text-[12px] font-semibold text-[var(--cf-text-80)] border border-[var(--cf-border-subtle)]">
-                        {initials}
-                      </span>
-                      {c.unread && (
-                        <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-[#008bff] ring-2 ring-[var(--cf-surface)]" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[12.5px] font-semibold text-[var(--cf-text)]">
+                    <span
+                      aria-hidden="true"
+                      className={`flex size-9 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold ${avatarTone(c.name)}`}
+                    >
+                      {initialsOf(c.name)}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+                      <span className="flex items-center gap-1.5">
+                        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-[var(--cf-text)]">
                           {c.name}
                         </span>
-                        <time className="shrink-0 text-[10.5px] text-[var(--cf-text-40)]">
-                          {c.time}
-                        </time>
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1.5">
-                        <span className="rounded bg-[var(--cf-well)] px-1.5 py-0.2 text-[9.5px] font-medium text-[var(--cf-text-70)]">
-                          {c.platform}
-                        </span>
-                        <span className="truncate text-[11.5px] text-[var(--cf-text-50)]">
-                          {c.preview}
-                        </span>
-                      </div>
-                    </div>
+                        <time className="shrink-0 text-[12px] text-[var(--cf-text-50)]">{c.time}</time>
+                      </span>
+                      <span
+                        className={`line-clamp-2 text-[12.5px] leading-[1.4] ${
+                          c.unread ? "font-medium text-[var(--cf-text-90)]" : "text-[var(--cf-text-50)]"
+                        }`}
+                      >
+                        {c.preview}
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <Badge>{channelLabel(c)}</Badge>
+                        <span className="flex-1" />
+                        {c.unread && (
+                          <>
+                            <span aria-hidden="true" className="size-2 rounded-full bg-[var(--cf-unread)]" />
+                            <span className="sr-only">Unread</span>
+                          </>
+                        )}
+                      </span>
+                    </span>
                   </button>
                 </li>
               );
             })}
             {filtered.length === 0 && (
-              <li className="p-6 text-center text-[12px] text-[var(--cf-text-50)]">
+              <li className="px-4 py-8 text-center text-[12.5px] text-[var(--cf-text-50)]">
                 No conversations in {filter}.
               </li>
             )}
@@ -238,68 +296,95 @@ export function MessagesApp({ company }: { company: CompanyWorkspace }) {
         </section>
 
         {/* Active Chat Thread */}
-        <section className="hidden md:flex flex-1 flex-col bg-[var(--cf-raised)]">
+        <section
+          aria-label={active ? `Conversation with ${active.name}` : "Conversation"}
+          className={`${mobilePane === "detail" ? "flex" : "hidden"} min-w-0 flex-1 flex-col overflow-hidden @min-[640px]:flex`}
+        >
           {active ? (
             <>
-              <div className="flex items-center justify-between border-b border-[var(--cf-border-subtle)] px-5 py-3">
-                <div>
-                  <h3 className="text-[14px] font-semibold text-[var(--cf-text)]">
-                    {active.name}
-                  </h3>
-                  <p className="text-[11px] text-[var(--cf-text-50)]">
-                    {active.platform} · {active.handleOrPhone}
-                  </p>
-                </div>
-                <span className="rounded-full bg-[#2e9a4a]/15 px-2.5 py-0.5 text-[11px] font-medium text-[#2e9a4a]">
-                  Agent auto-reply enabled
+              <header className="flex items-center gap-3 border-b border-[var(--cf-border-subtle)] px-4 py-3.5 @min-[640px]:pl-[22px] @min-[640px]:pr-[18px]">
+                {backButton}
+                <span
+                  aria-hidden="true"
+                  className={`flex size-10 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold ${avatarTone(active.name)}`}
+                >
+                  {initialsOf(active.name)}
                 </span>
-              </div>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <h2 className="m-0 truncate text-[17px] font-semibold text-[var(--cf-text)]">{active.name}</h2>
+                  <span className="truncate text-[12.5px] text-[var(--cf-text-50)]">
+                    <span className="font-mono-cf text-[12px]">{active.handleOrPhone}</span> · {channelLabel(active)}
+                  </span>
+                </div>
+              </header>
 
-              <div className="cf-scroll flex-1 overflow-y-auto p-5 space-y-3">
+              <div className="cf-scroll flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-4 @min-[640px]:p-[22px]">
+                {active.messages.length === 0 && (
+                  <p className="m-auto text-center text-[13px] text-[var(--cf-text-50)]">
+                    No messages yet. Write the first one below.
+                  </p>
+                )}
                 {active.messages.map((msg) => (
                   <div
                     key={msg.id}
-                    className={`flex flex-col ${msg.out ? "items-end" : "items-start"}`}
+                    className={`flex max-w-[85%] flex-col gap-1 @min-[640px]:max-w-[74%] ${
+                      msg.out ? "items-end self-end" : "items-start self-start"
+                    }`}
                   >
                     <div
-                      className={`max-w-[75%] rounded-[16px] px-3.5 py-2 text-[13px] leading-relaxed ${
+                      className={`whitespace-pre-wrap break-words px-3.5 py-2.5 text-[13.5px] leading-normal ${
                         msg.out
-                          ? "bg-[#007aff] text-white"
-                          : "bg-[var(--cf-well)] text-[var(--cf-text)] border border-[var(--cf-border-subtle)]"
+                          ? "rounded-[16px_16px_5px_16px] bg-[var(--cf-accent)] text-[var(--cf-on-accent)]"
+                          : "rounded-[16px_16px_16px_5px] bg-[var(--cf-well)] text-[var(--cf-text)]"
                       }`}
                     >
                       {msg.text}
                     </div>
-                    <span className="mt-0.5 px-1 text-[10px] text-[var(--cf-text-40)]">
-                      {msg.time}
-                    </span>
+                    <time className="px-1 text-[11.5px] text-[var(--cf-text-50)]">{msg.time}</time>
                   </div>
                 ))}
               </div>
 
               <form
                 onSubmit={handleSend}
-                className="border-t border-[var(--cf-border-subtle)] bg-[var(--cf-surface)] p-3.5 flex items-center gap-2"
+                className="border-t border-[var(--cf-border-subtle)] px-4 pb-4 pt-3 @min-[640px]:px-[22px] @min-[640px]:pb-[18px]"
               >
-                <input
-                  type="text"
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder={`Message ${active.name} via ${active.platform}…`}
-                  className="h-9 flex-1 rounded-full border border-[var(--cf-border)] bg-[var(--cf-raised)] px-4 text-[12.5px] text-[var(--cf-text)] focus:outline-none focus:ring-1 focus:ring-[var(--cf-ring)]"
-                />
-                <button
-                  type="submit"
-                  disabled={!draft.trim()}
-                  className="flex size-9 items-center justify-center rounded-full bg-[#007aff] text-white disabled:opacity-40"
-                >
-                  <Send className="size-4" />
-                </button>
+                <div className="flex items-center gap-2 rounded-[12px] border border-[var(--cf-border-strong)] bg-[var(--cf-raised)] py-1.5 pl-3.5 pr-1.5 transition-shadow focus-within:border-[var(--cf-accent)] focus-within:ring-[3px] focus-within:ring-[var(--cf-accent-soft)]">
+                  <label htmlFor="dm-reply" className="sr-only">
+                    Message {active.name}
+                  </label>
+                  <input
+                    id="dm-reply"
+                    type="text"
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    placeholder={`Message ${active.name} via ${active.platform}…`}
+                    className="h-10 min-w-0 flex-1 bg-transparent text-[13.5px] text-[var(--cf-text)] outline-none placeholder:text-[var(--cf-text-40)]"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Send message"
+                    disabled={!draft.trim()}
+                    className={`cf-primary-pill inline-flex size-10 shrink-0 items-center justify-center rounded-[10px] disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`}
+                  >
+                    <ArrowUp className="size-4" />
+                  </button>
+                </div>
+                <p className="m-0 mt-2 flex items-center gap-2 text-[12px] text-[var(--cf-text-70)]">
+                  <Zap className="size-[13px] shrink-0 text-[var(--cf-accent)]" />
+                  Agent auto-reply is on for this conversation
+                </p>
               </form>
             </>
           ) : (
-            <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--cf-text-50)]">
-              Select a conversation to inspect messages.
+            <div className="flex flex-1 flex-col">
+              <div className="p-3 @min-[640px]:hidden">{backButton}</div>
+              <div className="flex flex-1 items-center justify-center">
+                <EmptyState
+                  icon={<MessageCircle className="size-5" />}
+                  title="Select a conversation to inspect messages."
+                />
+              </div>
             </div>
           )}
         </section>

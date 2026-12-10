@@ -1,12 +1,44 @@
 "use client";
 
-import React, { useState } from "react";
-import { ArrowRight, CheckCircle2, Circle, Clock, FileText, Sparkles } from "lucide-react";
-import { AppViewId, CompanyWorkspace, RoadmapMilestone } from "../../../lib/types";
+import React, { useId, useState } from "react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Circle,
+  Clock,
+  FileText,
+  Mail,
+  MessageCircle,
+  Sparkles,
+  SquareCheck,
+  Wallet,
+} from "lucide-react";
+import {
+  AppViewId,
+  CompanyTask,
+  CompanyWorkspace,
+  MailMessage,
+  MailThread,
+  RoadmapMilestone,
+} from "../../../lib/types";
+import { AppHeader, AppPage, Badge, Card, CardTitle, Eyebrow, IconTile, btn, type Tone } from "../ui";
+
+/** Focus ring shared by the clickable rows on this page. */
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)]";
+
+/** Hover label shown above a chart. */
+function ChartTooltip({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="pointer-events-none absolute -top-7 right-0 z-10 whitespace-nowrap rounded-[7px] border border-[var(--cf-border)] bg-[var(--cf-raised)] px-2 py-0.5 text-[11.5px] font-medium tabular-nums text-[var(--cf-text-80)] shadow-[var(--cf-shadow-raised)]">
+      {children}
+    </div>
+  );
+}
 
 function SmoothSparkline({
   values,
-  color = "#559a12",
+  color = "var(--cf-chart-1)",
   labels,
   prefix = "",
   suffix = "",
@@ -18,14 +50,15 @@ function SmoothSparkline({
   suffix?: string;
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const gradientId = `spark${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const max = Math.max(...values, 1);
   const min = Math.min(...values, 0);
   const range = Math.max(max - min, 1);
 
   const width = 260;
-  const height = 74;
-  const padX = 8;
-  const padY = 12;
+  const height = 60;
+  const padX = 4;
+  const padY = 8;
 
   const pts = values.map((v, i) => {
     const x = padX + (i / Math.max(1, values.length - 1)) * (width - padX * 2);
@@ -37,36 +70,47 @@ function SmoothSparkline({
     .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
     .join(" ");
 
+  const first = pts[0];
   const last = pts[pts.length - 1];
+  const area =
+    first && last ? `${d} L ${last.x.toFixed(1)} ${height - 2} L ${first.x.toFixed(1)} ${height - 2} Z` : "";
   const active = hoverIdx !== null ? pts[hoverIdx] : null;
 
   return (
-    <div className="relative mt-3 select-none">
+    <div className="relative select-none">
       {active && hoverIdx !== null && (
-        <div className="absolute -top-6 right-0 rounded-full bg-[var(--cf-well)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--cf-text-80)] border border-[var(--cf-border-subtle)]">
+        <ChartTooltip>
           {labels[hoverIdx]}: {prefix}
           {active.v.toLocaleString()}
           {suffix}
-        </div>
+        </ChartTooltip>
       )}
       <svg
+        aria-hidden="true"
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-[74px] overflow-visible"
+        className="h-[60px] w-full overflow-visible"
         onMouseLeave={() => setHoverIdx(null)}
       >
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" style={{ stopColor: color, stopOpacity: 0.16 }} />
+            <stop offset="100%" style={{ stopColor: color, stopOpacity: 0 }} />
+          </linearGradient>
+        </defs>
         <line
           x1={0}
-          y1={height - 4}
+          y1={height - 2}
           x2={width}
-          y2={height - 4}
+          y2={height - 2}
           stroke="var(--cf-border-subtle)"
           strokeWidth="1"
         />
+        {area && <path d={area} fill={`url(#${gradientId})`} stroke="none" />}
         <path
           d={d}
           fill="none"
           stroke={color}
-          strokeWidth="1.8"
+          strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -105,14 +149,10 @@ function DotMatrixVisitorsChart({ buckets }: { buckets: number[][] }) {
   const maxDots = 7;
 
   return (
-    <div className="relative mt-3 select-none">
-      {hoverText && (
-        <div className="absolute -top-6 right-0 rounded-full bg-[var(--cf-well)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--cf-text-80)] border border-[var(--cf-border-subtle)]">
-          {hoverText}
-        </div>
-      )}
+    <div className="relative select-none">
+      {hoverText && <ChartTooltip>{hoverText}</ChartTooltip>}
       <div
-        className="flex h-[74px] items-end justify-between gap-[3px] border-b border-[var(--cf-border-subtle)] pb-1.5 px-1"
+        className="flex h-[60px] items-end justify-between gap-[3px] border-b border-[var(--cf-border-subtle)] px-0.5 pb-1"
         onMouseLeave={() => setHoverText(null)}
       >
         {buckets.map((dayBuckets, dayIdx) =>
@@ -120,13 +160,16 @@ function DotMatrixVisitorsChart({ buckets }: { buckets: number[][] }) {
             const filled = Math.max(1, Math.round((val / maxVal) * maxDots));
             const dayLabel = dayIdx === 6 ? "Today" : `${6 - dayIdx}d ago`;
             const slotLabel = slotIdx === 0 ? "12–8 AM" : slotIdx === 1 ? "8 AM–4 PM" : "4 PM–12 AM";
+            const text = `${dayLabel} (${slotLabel}): ${val} visitors`;
             return (
               <button
                 key={`${dayIdx}-${slotIdx}`}
                 type="button"
                 aria-label={`${dayLabel}, ${slotLabel}: ${val} page visitors`}
-                onMouseEnter={() => setHoverText(`${dayLabel} (${slotLabel}): ${val} visitors`)}
-                className="flex flex-col-reverse gap-[3px] items-center flex-1 py-0.5 focus:outline-none"
+                onMouseEnter={() => setHoverText(text)}
+                onFocus={() => setHoverText(text)}
+                onBlur={() => setHoverText(null)}
+                className={`flex flex-1 flex-col-reverse items-center gap-[3px] rounded-[3px] py-0.5 ${focusRing}`}
               >
                 {Array.from({ length: maxDots }, (_, dotIdx) => (
                   <span
@@ -134,9 +177,9 @@ function DotMatrixVisitorsChart({ buckets }: { buckets: number[][] }) {
                     className={`size-[4.5px] rounded-full transition-colors ${
                       dotIdx < filled
                         ? dotIdx >= filled - 1
-                          ? "bg-[#559a12]"
-                          : "bg-[#88b948]"
-                        : "bg-[var(--cf-border-subtle)]"
+                          ? "bg-[var(--cf-chart-1)]"
+                          : "bg-[var(--cf-chart-1)]/45"
+                        : "bg-[var(--cf-border)]"
                     }`}
                   />
                 ))}
@@ -148,6 +191,170 @@ function DotMatrixVisitorsChart({ buckets }: { buckets: number[][] }) {
     </div>
   );
 }
+
+/** "+1,234" / "−1,234", with an optional prefix after the sign ("+$1,234"). */
+function signed(n: number, prefix = "") {
+  return `${n < 0 ? "−" : "+"}${prefix}${Math.abs(n).toLocaleString()}`;
+}
+
+/**
+ * One metric card. The whole card opens its app on click (as before); the label is
+ * also a real button so keyboard users can reach it, and its click bubbles to the card.
+ */
+function MetricCard({
+  label,
+  appLabel,
+  value,
+  pct,
+  compare,
+  axisStart,
+  onOpen,
+  children,
+}: {
+  label: string;
+  appLabel: string;
+  value: string;
+  pct: string;
+  compare: string;
+  axisStart: string;
+  onOpen: () => void;
+  children: React.ReactNode;
+}) {
+  const up = Number(pct) >= 0;
+  return (
+    <Card
+      as="div"
+      onClick={onOpen}
+      className="flex min-w-0 cursor-pointer flex-col gap-2 px-[18px] py-4 transition-colors hover:border-[var(--cf-border-strong)]"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          className={`min-w-0 truncate rounded-[4px] text-left text-[13px] text-[var(--cf-text-70)] hover:text-[var(--cf-text)] ${focusRing}`}
+        >
+          {label}
+          <span className="sr-only">, open {appLabel}</span>
+        </button>
+        <Badge tone={up ? "success" : "danger"}>
+          {up ? "+" : ""}
+          {pct}%
+        </Badge>
+      </div>
+      <span className="font-display text-[26px] font-semibold leading-tight tracking-[-0.02em] tabular-nums text-[var(--cf-text)]">
+        {value}
+      </span>
+      <div className="mt-1">{children}</div>
+      <div className="flex justify-between text-[11.5px] text-[var(--cf-text-50)]">
+        <span>{axisStart}</span>
+        <span>Today</span>
+      </div>
+      <span className="text-[12px] text-[var(--cf-text-50)]">{compare}</span>
+    </Card>
+  );
+}
+
+function lastOutgoing(thread: MailThread): MailMessage | undefined {
+  for (let i = thread.messages.length - 1; i >= 0; i--) {
+    if (thread.messages[i].outgoing) return thread.messages[i];
+  }
+  return undefined;
+}
+
+function money(cents: number) {
+  return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
+type NeedsItem = {
+  key: string;
+  title: string;
+  detail: string;
+  app: AppViewId;
+  tone: Tone;
+  icon: React.ReactNode;
+};
+
+const NEEDS_LIMIT = 5;
+
+/** Things waiting on the founder, built from what the workspace already holds. */
+function buildNeeds(company: CompanyWorkspace): NeedsItem[] {
+  const items: NeedsItem[] = [];
+  const icon = "size-4";
+
+  const listed = new Set<string>();
+
+  for (const t of company.mail) {
+    const awaiting = lastOutgoing(t)?.status === "awaiting_approval";
+    if (awaiting || t.folder === "Drafts") {
+      listed.add(t.id);
+      items.push({
+        key: `draft-${t.id}`,
+        title: t.subject,
+        detail: `${awaiting ? "Draft awaiting your approval" : "Draft ready to send"} · to ${t.sender} · ${t.time}`,
+        app: "inbox",
+        tone: "warning",
+        icon: <Mail className={icon} />,
+      });
+    }
+  }
+  company.tasks
+    .filter((tk) => tk.owner === "Agent requires approval" && tk.status !== "Done")
+    .forEach((tk) =>
+      items.push({
+        key: `task-${tk.id}`,
+        title: tk.title,
+        detail: `Task awaiting your approval · ${tk.updatedAt}`,
+        app: tk.linkedApp || "tasks",
+        tone: "warning",
+        icon: <SquareCheck className={icon} />,
+      })
+    );
+  company.mail
+    .filter((t) => t.folder === "Inbox" && t.unread && !listed.has(t.id))
+    .forEach((t) =>
+      items.push({
+        key: `mail-${t.id}`,
+        title: t.subject,
+        detail: `New email from ${t.sender} · ${t.time}`,
+        app: "inbox",
+        tone: "accent",
+        icon: <Mail className={icon} />,
+      })
+    );
+  company.messages
+    .filter((c) => c.unread)
+    .forEach((c) =>
+      items.push({
+        key: `msg-${c.id}`,
+        title: c.preview,
+        detail: `${c.name} · ${c.platform} · ${c.time}`,
+        app: "messages",
+        tone: "accent",
+        icon: <MessageCircle className={icon} />,
+      })
+    );
+  return items;
+}
+
+const STAGE_ICON: Record<RoadmapMilestone["status"], { label: string; icon: React.ReactNode }> = {
+  done: {
+    label: "Completed",
+    icon: <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[var(--cf-green)]" />,
+  },
+  active: {
+    label: "In progress",
+    icon: <Clock className="mt-0.5 size-4 shrink-0 text-[var(--cf-accent-text)]" />,
+  },
+  pending: {
+    label: "Not started",
+    icon: <Circle className="mt-0.5 size-4 shrink-0 text-[var(--cf-text-30)]" />,
+  },
+};
+
+const TASK_TONE: Record<CompanyTask["status"], Tone> = {
+  Done: "success",
+  "In progress": "accent",
+  Open: "neutral",
+};
 
 export function HomeApp({
   company,
@@ -199,170 +406,257 @@ export function HomeApp({
     }))
     .filter((g) => g.items.length > 0);
 
+  // Goal card
+  const goalPct =
+    company.goalTarget > 0
+      ? Math.max(0, Math.min(100, Math.round((company.goalCurrent / company.goalTarget) * 100)))
+      : 0;
+  const goalLeft = Math.max(0, company.goalTarget - company.goalCurrent);
+
+  // "Needs you" and "Where visitors come from"
+  const needs = buildNeeds(company);
+  const spendCents =
+    company.monthlySpend.agentsCents + company.monthlySpend.toolsCents + company.monthlySpend.hostingCents;
+  const sources = company.metrics.sources ?? [];
+  const maxSource = Math.max(1, ...sources.map((s) => s.visitors));
+
+  const rowButton = `-mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-[9px] px-2 text-left transition-colors hover:bg-[var(--cf-hover)] ${focusRing}`;
+
   return (
-    <div className="cf-scroll h-full overflow-y-auto px-5 py-6 md:px-8 md:py-7 space-y-6">
-      {/* Greeting Header (Exact from Home App) */}
-      <header className="space-y-1">
-        <h1 className="text-[24px] md:text-[26px] font-medium tracking-[-0.02em] text-[var(--cf-text)]">
-          Good morning, {company.founderName}
-        </h1>
-        <p className="text-[13.5px] text-[var(--cf-text-70)]">
-          I’m on <strong className="font-semibold text-[var(--cf-text)]">{company.goalTitle}</strong> —{" "}
-          {company.statusSummary}
-        </p>
-      </header>
+    <AppPage className="@container">
+      <AppHeader
+        title={`Good morning, ${company.founderName}`}
+        subtitle={
+          company.statusSummary ? (
+            <>Your agent is {company.statusSummary}</>
+          ) : (
+            <>Your agent is working on {company.goalTitle}.</>
+          )
+        }
+        actions={
+          <button type="button" onClick={() => onNavigate("tasks")} className={btn.secondary}>
+            View this week&apos;s plan
+          </button>
+        }
+      />
+
+      {/* Goal */}
+      <Card aria-label="Company goal" className="flex flex-wrap items-center gap-x-6 gap-y-4 px-5 py-5 sm:px-[22px]">
+        <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-2.5">
+          <Eyebrow>Goal</Eyebrow>
+          <span className="font-display text-[20px] font-semibold leading-snug tracking-[-0.01em] text-[var(--cf-text)] sm:text-[22px]">
+            {company.goalTitle}
+          </span>
+          <div
+            role="progressbar"
+            aria-label="Goal progress"
+            aria-valuemin={0}
+            aria-valuemax={company.goalTarget}
+            aria-valuenow={company.goalCurrent}
+            aria-valuetext={`${company.goalCurrent} of ${company.goalTarget} ${company.goalUnit}`}
+            className="h-2.5 overflow-hidden rounded-[5px] bg-[var(--cf-border-subtle)]"
+          >
+            <div className="h-full rounded-[5px] bg-[var(--cf-accent)]" style={{ width: `${goalPct}%` }} />
+          </div>
+          <span className="text-[13px] text-[var(--cf-text-70)]">
+            <b className="font-semibold text-[var(--cf-text)]">
+              {company.goalCurrent} of {company.goalTarget}
+            </b>{" "}
+            {company.goalUnit} · {goalLeft > 0 ? `${goalLeft} to go` : "goal reached"}
+          </span>
+        </div>
+        <div className="flex flex-none flex-col items-end gap-0.5">
+          <span className="font-display text-[40px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-[var(--cf-text)] sm:text-[44px]">
+            {goalPct}%
+          </span>
+          {company.goalDeadline && (
+            <span className="text-[12.5px] text-[var(--cf-text-50)]">Due {company.goalDeadline}</span>
+          )}
+        </div>
+      </Card>
 
       {/* 3 Metric Cards: Revenue, Page visitors, Units sold */}
-      <section className="grid grid-cols-1 gap-3.5 lg:grid-cols-3" aria-label="Key metrics">
-        {/* Card 1: Revenue */}
-        <div
-          onClick={() => onNavigate("wallet")}
-          className="cf-card cursor-pointer rounded-[14px] p-4 transition-shadow hover:shadow-md"
+      <section className="grid grid-cols-1 gap-3.5 @min-[720px]:grid-cols-3" aria-label="Key metrics">
+        <MetricCard
+          label="Revenue · 7 days"
+          appLabel="Wallet"
+          value={`$${rev7dTotal.toLocaleString()}`}
+          pct={revPct}
+          compare={`${signed(revDelta, "$")} vs. $${company.metrics.revenuePrev7dTotal.toLocaleString()} the previous 7 days`}
+          axisStart="6 days ago"
+          onOpen={() => onNavigate("wallet")}
         >
-          <div className="text-[12px] font-medium text-[var(--cf-text-70)]">Revenue</div>
-          <div className="mt-1 text-[26px] font-medium tracking-[-0.02em] text-[var(--cf-text)] tabular-nums">
-            ${rev7dTotal.toLocaleString()}
-          </div>
-          <div className="mt-0.5 flex items-center gap-1 text-[11px]">
-            <span className="font-semibold text-[#559a12]">
-              ▲ +${Math.max(0, revDelta).toLocaleString()} ({revPct}%)
-            </span>
-            <span className="text-[var(--cf-text-50)]">vs. previous 7 days</span>
-          </div>
           <SmoothSparkline
             values={company.metrics.revenue7d}
-            color="#559a12"
             prefix="$"
             labels={["6d ago", "5d ago", "4d ago", "3d ago", "2d ago", "Yesterday", "Today"]}
           />
-          <div className="mt-1 flex justify-between text-[10px] text-[var(--cf-text-40)]">
-            <span>6 days ago</span>
-            <span>Today</span>
-          </div>
-        </div>
+        </MetricCard>
 
-        {/* Card 2: Page visitors */}
-        <div
-          onClick={() => onNavigate("analytics")}
-          className="cf-card cursor-pointer rounded-[14px] p-4 transition-shadow hover:shadow-md"
+        <MetricCard
+          label="Page visitors · 7 days"
+          appLabel="Analytics"
+          value={vis7dTotal.toLocaleString()}
+          pct={visPct}
+          compare={`${signed(visDelta)} vs. ${company.metrics.visitorsPrev7dTotal.toLocaleString()} the previous 7 days`}
+          axisStart="6 days ago"
+          onOpen={() => onNavigate("analytics")}
         >
-          <div className="text-[12px] font-medium text-[var(--cf-text-70)]">Page visitors</div>
-          <div className="mt-1 text-[26px] font-medium tracking-[-0.02em] text-[var(--cf-text)] tabular-nums">
-            {vis7dTotal.toLocaleString()}
-          </div>
-          <div className="mt-0.5 flex items-center gap-1 text-[11px]">
-            <span className="font-semibold text-[#559a12]">
-              ▲ +{Math.max(0, visDelta).toLocaleString()} ({visPct}%)
-            </span>
-            <span className="text-[var(--cf-text-50)]">vs. previous 7 days</span>
-          </div>
           <DotMatrixVisitorsChart buckets={company.metrics.visitors7d} />
-          <div className="mt-1 flex justify-between text-[10px] text-[var(--cf-text-40)]">
-            <span>6 days ago</span>
-            <span>Today</span>
-          </div>
-        </div>
+        </MetricCard>
 
-        {/* Card 3: Units sold */}
-        <div
-          onClick={() => onNavigate("wallet")}
-          className="cf-card cursor-pointer rounded-[14px] p-4 transition-shadow hover:shadow-md"
+        <MetricCard
+          label="Units sold · 30 days"
+          appLabel="Wallet"
+          value={units30dTotal.toLocaleString()}
+          pct={unitsPct}
+          compare={`${signed(unitsDelta)} vs. ${company.metrics.unitsPrev30dTotal.toLocaleString()} the previous 30 days`}
+          axisStart="29 days ago"
+          onOpen={() => onNavigate("wallet")}
         >
-          <div className="text-[12px] font-medium text-[var(--cf-text-70)]">Units sold</div>
-          <div className="mt-1 text-[26px] font-medium tracking-[-0.02em] text-[var(--cf-text)] tabular-nums">
-            {units30dTotal.toLocaleString()}
-          </div>
-          <div className="mt-0.5 flex items-center gap-1 text-[11px]">
-            <span className="font-semibold text-[#559a12]">
-              ▲ +{Math.max(0, unitsDelta).toLocaleString()} ({unitsPct}%)
-            </span>
-            <span className="text-[var(--cf-text-50)]">vs. previous 30 days</span>
-          </div>
           <SmoothSparkline
             values={company.metrics.units30d}
-            color="#559a12"
             suffix=" units"
-            labels={company.metrics.units30d.map((_, i) =>
-              i === 29 ? "Today" : `${29 - i}d ago`
-            )}
+            labels={company.metrics.units30d.map((_, i) => (i === 29 ? "Today" : `${29 - i}d ago`))}
           />
-          <div className="mt-1 flex justify-between text-[10px] text-[var(--cf-text-40)]">
-            <span>29 days ago</span>
-            <span>Today</span>
-          </div>
-        </div>
+        </MetricCard>
       </section>
 
-      {/* Company Launch Roadmap Dotted Canvas */}
-      <section className="cf-card rounded-[14px] overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[var(--cf-border-subtle)] px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-[13.5px] font-semibold text-[var(--cf-text)]">
-              {company.name} Launch Roadmap
-            </h2>
-            <span className="rounded-full bg-[var(--cf-well)] px-2 py-0.5 text-[11px] font-medium text-[var(--cf-text-70)]">
-              {company.roadmap.filter((r) => r.status === "done").length}/{company.roadmap.length} milestones
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate("roadmap")}
-            className="text-[12px] font-medium text-[var(--cf-blue)] hover:underline"
+      {/* Needs you + Where visitors come from */}
+      <div className="grid grid-cols-1 gap-3.5 @min-[640px]:grid-cols-2">
+        <Card className="flex min-w-0 flex-col gap-1 px-[18px] py-4">
+          <CardTitle
+            className="mb-1.5"
+            action={<Badge tone={needs.length > 0 ? "warning" : "neutral"}>{needs.length + 1}</Badge>}
           >
-            Open full roadmap →
+            Needs you
+          </CardTitle>
+          <ul className="m-0 flex list-none flex-col p-0">
+            {needs.slice(0, NEEDS_LIMIT).map((item) => (
+              <li key={item.key}>
+                <button type="button" onClick={() => onNavigate(item.app)} className={`${rowButton} min-h-12 py-1.5`}>
+                  <IconTile tone={item.tone}>{item.icon}</IconTile>
+                  <span className="flex min-w-0 flex-col gap-px">
+                    <span className="truncate text-[13.5px] font-medium text-[var(--cf-text)]">{item.title}</span>
+                    <span className="truncate text-[12px] text-[var(--cf-text-50)]">{item.detail}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+            <li>
+              <button type="button" onClick={() => onNavigate("wallet")} className={`${rowButton} min-h-12 py-1.5`}>
+                <IconTile>
+                  <Wallet className="size-4" />
+                </IconTile>
+                <span className="flex min-w-0 flex-col gap-px">
+                  <span className="truncate text-[13.5px] font-medium text-[var(--cf-text)]">
+                    Review this month&apos;s spend
+                  </span>
+                  <span className="truncate text-[12px] text-[var(--cf-text-50)]">
+                    {money(spendCents)} of {money(company.monthlyBudgetCents)} budget used
+                  </span>
+                </span>
+              </button>
+            </li>
+          </ul>
+          {needs.length > NEEDS_LIMIT && (
+            <p className="m-0 mt-1 text-[12px] text-[var(--cf-text-50)]">
+              {needs.length - NEEDS_LIMIT} more in Mail, Messages and Tasks
+            </p>
+          )}
+        </Card>
+
+        <Card className="flex min-w-0 flex-col gap-3 px-[18px] py-4">
+          <CardTitle
+            action={
+              <button type="button" onClick={() => onNavigate("analytics")} className={btn.link}>
+                Analytics
+              </button>
+            }
+          >
+            Where visitors come from
+          </CardTitle>
+          {sources.length === 0 ? (
+            <p className="m-0 text-[13px] text-[var(--cf-text-50)]">No visitor sources yet.</p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col gap-3 p-0">
+              {sources.map((s) => (
+                <li key={s.name} className="flex flex-col gap-[5px]">
+                  <div className="flex justify-between gap-3 text-[13px] text-[var(--cf-text-90)]">
+                    <span className="min-w-0 truncate">{s.name}</span>
+                    <span className="font-semibold tabular-nums text-[var(--cf-text)]">
+                      {s.visitors.toLocaleString()}
+                    </span>
+                  </div>
+                  <div aria-hidden="true" className="h-1.5 rounded-[3px] bg-[var(--cf-border-subtle)]">
+                    <div
+                      className="h-full rounded-[3px] bg-[var(--cf-accent)]"
+                      style={{ width: `${Math.max(2, Math.round((s.visitors / maxSource) * 100))}%` }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+
+      {/* Company Launch Roadmap Dotted Canvas */}
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--cf-border-subtle)] px-[18px] py-3.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <h2 className="m-0 text-[15px] font-semibold text-[var(--cf-text)]">{company.name} launch roadmap</h2>
+            <Badge>
+              {company.roadmap.filter((r) => r.status === "done").length}/{company.roadmap.length} milestones
+            </Badge>
+          </div>
+          <button type="button" onClick={() => onNavigate("roadmap")} className={btn.link}>
+            Open full roadmap
+            <ArrowRight className="size-3.5" />
           </button>
         </div>
 
-        <div className="cf-dot-grid p-4">
-          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-4">
+        <div className="cf-dot-grid p-3.5 sm:p-4">
+          <div className="grid grid-cols-1 gap-3 @min-[560px]:grid-cols-2 @min-[960px]:grid-cols-4">
             {groupedStages.map((stage) => {
               const doneCount = stage.items.filter((i) => i.status === "done").length;
               return (
                 <div
                   key={stage.name}
-                  className="rounded-[12px] border border-[var(--cf-border-subtle)] bg-[var(--cf-surface)]/85 backdrop-blur-xs p-3 space-y-2.5"
+                  className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--cf-border-subtle)] bg-[var(--cf-surface-2)] p-3"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono-cf rounded-full bg-[var(--cf-well)] px-2.5 py-0.5 text-[10.5px] text-[var(--cf-text-70)] border border-[var(--cf-border-subtle)]">
-                      {stage.name}
-                    </span>
-                    <span className="font-mono-cf text-[10.5px] text-[var(--cf-text-50)]">
+                  <div className="flex items-center justify-between gap-2">
+                    <Eyebrow>{stage.name}</Eyebrow>
+                    <span className="font-mono-cf text-[11.5px] text-[var(--cf-text-50)]">
                       {doneCount}/{stage.items.length}
                     </span>
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="flex flex-col gap-2">
                     {stage.items.map((node) => {
                       const active = selectedMilestone?.key === node.key;
+                      const status = STAGE_ICON[node.status];
                       return (
                         <button
                           key={node.key}
                           type="button"
-                          onClick={() =>
-                            setSelectedMilestone(active ? null : node)
-                          }
-                          className={`w-full rounded-[10px] border p-2.5 text-left transition-all ${
+                          aria-pressed={active}
+                          onClick={() => setSelectedMilestone(active ? null : node)}
+                          className={`w-full rounded-[10px] border bg-[var(--cf-raised)] p-2.5 text-left transition-colors ${focusRing} ${
                             active
-                              ? "border-[var(--cf-blue)] bg-[var(--cf-raised)] shadow-sm"
-                              : "border-[var(--cf-border-subtle)] bg-[var(--cf-raised)] hover:border-[var(--cf-border)]"
+                              ? "border-[var(--cf-accent)] shadow-[0_0_0_1px_var(--cf-accent)]"
+                              : "border-[var(--cf-border-subtle)] hover:border-[var(--cf-border-strong)]"
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="truncate text-[12.5px] font-medium text-[var(--cf-text)]">
+                              <p className="m-0 truncate text-[13px] font-medium text-[var(--cf-text)]">
                                 {node.title}
                               </p>
-                              <span className="text-[11px] text-[var(--cf-text-50)]">
-                                {node.roleLabel}
-                              </span>
+                              <span className="text-[12px] text-[var(--cf-text-50)]">{node.roleLabel}</span>
                             </div>
-                            {node.status === "done" ? (
-                              <CheckCircle2 className="size-4 shrink-0 text-[#2e9a4a] mt-0.5" />
-                            ) : node.status === "active" ? (
-                              <Clock className="size-4 shrink-0 text-[#1c6fd9] mt-0.5" />
-                            ) : (
-                              <Circle className="size-4 shrink-0 text-[var(--cf-text-30)] mt-0.5" />
-                            )}
+                            {status.icon}
+                            <span className="sr-only">{status.label}</span>
                           </div>
                         </button>
                       );
@@ -374,30 +668,30 @@ export function HomeApp({
           </div>
 
           {selectedMilestone && (
-            <div className="mt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[11px] border border-[var(--cf-border)] bg-[var(--cf-raised)] p-3.5 shadow-xs">
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-[13px] font-semibold text-[var(--cf-text)]">
+            <div className="mt-3.5 flex flex-col justify-between gap-3 rounded-[12px] border border-[var(--cf-border)] bg-[var(--cf-raised)] p-3.5 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[13.5px] font-semibold text-[var(--cf-text)]">
                     {selectedMilestone.title}
                   </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  <Badge
+                    tone={
                       selectedMilestone.status === "done"
-                        ? "bg-[#2e9a4a]/15 text-[#2e9a4a]"
-                        : "bg-[#1c6fd9]/15 text-[#1c6fd9]"
-                    }`}
+                        ? "success"
+                        : selectedMilestone.status === "active"
+                          ? "accent"
+                          : "neutral"
+                    }
                   >
-                    {selectedMilestone.status === "done" ? "Completed" : "In progress"}
-                  </span>
+                    {STAGE_ICON[selectedMilestone.status].label}
+                  </Badge>
                 </div>
-                <p className="text-[12px] text-[var(--cf-text-70)]">
-                  {selectedMilestone.detail}
-                </p>
+                <p className="m-0 text-[13px] leading-relaxed text-[var(--cf-text-70)]">{selectedMilestone.detail}</p>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate(selectedMilestone.app)}
-                className="cf-glass-btn inline-flex shrink-0 items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12px] font-medium"
+                className={`${btn.secondarySm} shrink-0`}
               >
                 <span>Open app</span>
                 <ArrowRight className="size-3.5" />
@@ -405,89 +699,85 @@ export function HomeApp({
             </div>
           )}
         </div>
-      </section>
+      </Card>
 
       {/* Bottom Two-Column Split: Active Tasks & Recent in Library */}
-      <section className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
-        <div className="cf-card rounded-[14px] p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-[13.5px] font-semibold text-[var(--cf-text)]">
-              Recent Agent Activity & Tasks
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate("tasks")}
-              className="text-[12px] font-medium text-[var(--cf-blue)] hover:underline"
-            >
-              View all ({company.tasks.length})
-            </button>
-          </div>
-          <ul className="divide-y divide-[var(--cf-border-subtle)]">
-            {company.tasks.slice(0, 4).map((tk) => (
-              <li key={tk.id} className="py-2.5 first:pt-0 last:pb-0">
-                <button
-                  type="button"
-                  onClick={() => onNavigate(tk.linkedApp || "tasks")}
-                  className="flex w-full items-center justify-between gap-3 text-left group"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Sparkles
-                      className={`size-3.5 shrink-0 ${
-                        tk.status === "Done" ? "text-[#2e9a4a]" : "text-[#1c6fd9]"
-                      }`}
-                    />
-                    <span className="truncate text-[12.5px] font-medium text-[var(--cf-text)] group-hover:text-[var(--cf-blue)]">
-                      {tk.title}
+      <div className="grid grid-cols-1 gap-3.5 @min-[760px]:grid-cols-2">
+        <Card className="flex min-w-0 flex-col gap-2 px-[18px] py-4">
+          <CardTitle
+            action={
+              <button type="button" onClick={() => onNavigate("tasks")} className={btn.link}>
+                View all ({company.tasks.length})
+              </button>
+            }
+          >
+            Recent agent activity & tasks
+          </CardTitle>
+          {company.tasks.length === 0 ? (
+            <p className="m-0 py-2 text-[13px] text-[var(--cf-text-50)]">No tasks yet.</p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col p-0">
+              {company.tasks.slice(0, 4).map((tk) => (
+                <li key={tk.id}>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(tk.linkedApp || "tasks")}
+                    className={`group ${rowButton} min-h-11 justify-between py-2`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Sparkles
+                        className={`size-4 shrink-0 ${
+                          tk.status === "Done" ? "text-[var(--cf-green)]" : "text-[var(--cf-accent-text)]"
+                        }`}
+                      />
+                      <span className="truncate text-[13.5px] font-medium text-[var(--cf-text)] group-hover:text-[var(--cf-accent-text)]">
+                        {tk.title}
+                      </span>
                     </span>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-[var(--cf-well)] px-2 py-0.5 text-[10.5px] text-[var(--cf-text-70)]">
-                    {tk.status}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+                    <Badge tone={TASK_TONE[tk.status]}>{tk.status}</Badge>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
 
-        <div className="cf-card rounded-[14px] p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-[13.5px] font-semibold text-[var(--cf-text)]">
-              Recent in Library
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate("files")}
-              className="text-[12px] font-medium text-[var(--cf-blue)] hover:underline"
-            >
-              View all
-            </button>
-          </div>
-          <ul className="divide-y divide-[var(--cf-border-subtle)]">
-            {company.files.slice(0, 4).map((fl) => (
-              <li key={fl.id} className="py-2.5 first:pt-0 last:pb-0">
-                <button
-                  type="button"
-                  onClick={() => onNavigate("files")}
-                  className="flex w-full items-center justify-between gap-3 text-left group"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <FileText className="size-4 shrink-0 text-[var(--cf-text-50)]" />
-                    <span className="truncate text-[12.5px] font-medium text-[var(--cf-text)] group-hover:text-[var(--cf-blue)]">
-                      {fl.name}
+        <Card className="flex min-w-0 flex-col gap-2 px-[18px] py-4">
+          <CardTitle
+            action={
+              <button type="button" onClick={() => onNavigate("files")} className={btn.link}>
+                View all
+              </button>
+            }
+          >
+            Recent in Library
+          </CardTitle>
+          {company.files.length === 0 ? (
+            <p className="m-0 py-2 text-[13px] text-[var(--cf-text-50)]">No files yet.</p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col p-0">
+              {company.files.slice(0, 4).map((fl) => (
+                <li key={fl.id}>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("files")}
+                    className={`group ${rowButton} min-h-11 justify-between py-2`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <FileText className="size-4 shrink-0 text-[var(--cf-text-50)]" />
+                      <span className="truncate text-[13.5px] font-medium text-[var(--cf-text)] group-hover:text-[var(--cf-accent-text)]">
+                        {fl.name}
+                      </span>
+                      <Badge className="hidden @min-[400px]:inline-flex">{fl.folder}</Badge>
                     </span>
-                    <span className="rounded bg-[var(--cf-well)] px-1.5 py-0.5 text-[10px] text-[var(--cf-text-50)]">
-                      {fl.folder}
-                    </span>
-                  </div>
-                  <time className="shrink-0 text-[11px] text-[var(--cf-text-40)]">
-                    {fl.updatedAt}
-                  </time>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-    </div>
+                    <time className="shrink-0 text-[12px] text-[var(--cf-text-50)]">{fl.updatedAt}</time>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </AppPage>
   );
 }

@@ -1,14 +1,32 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useId, useRef, useState } from "react";
 import { CompanyWorkspace } from "../../../lib/types";
+import { AppHeader, AppPage, Card, table } from "../ui";
 
-function SunflowerSeedPhyllotaxis({
+/** Channel colors in order: ink, accent, light accent, grey, then the chart palette. */
+const CHANNEL_COLORS = [
+  "var(--cf-ink)",
+  "var(--cf-accent)",
+  "color-mix(in srgb, var(--cf-accent) 45%, var(--cf-raised))",
+  "var(--cf-text-30)",
+  "var(--cf-chart-2)",
+  "var(--cf-chart-3)",
+  "var(--cf-chart-4)",
+  "var(--cf-chart-5)",
+];
+
+const channelColor = (index: number) => CHANNEL_COLORS[index % CHANNEL_COLORS.length];
+
+/** Donut of visitors by acquisition channel. Hovering a slice highlights it. */
+function ChannelDonut({
   sources,
+  mult,
   activeSource,
   onSelectSource,
 }: {
-  sources: { name: string; visitors: number; color: string }[];
+  sources: { name: string; visitors: number }[];
+  mult: number;
   activeSource: string | null;
   onSelectSource: (name: string | null) => void;
 }) {
@@ -16,57 +34,69 @@ function SunflowerSeedPhyllotaxis({
     1,
     sources.reduce((a, b) => a + b.visitors, 0)
   );
-  const seedCount = 220;
-  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-
-  // Build color assignment proportional to source share
-  const seedColors: { color: string; sourceName: string }[] = [];
-  sources.forEach((src) => {
-    const count = Math.round((src.visitors / total) * seedCount);
-    for (let i = 0; i < count; i++) {
-      seedColors.push({ color: src.color, sourceName: src.name });
-    }
+  const gap = sources.length > 1 ? 0.6 : 0;
+  const shares = sources.map((src) => (src.visitors / total) * 100);
+  const slices = sources.map((src, i) => {
+    const start = shares.slice(0, i).reduce((a, b) => a + b, 0);
+    return { src, color: channelColor(i), share: shares[i], offset: (125 - start) % 100 };
   });
-  while (seedColors.length < seedCount && sources[0]) {
-    seedColors.push({ color: sources[0].color, sourceName: sources[0].name });
-  }
+  const active = slices.find((s) => s.src.name === activeSource) ?? null;
 
   return (
-    <svg
-      viewBox="-55 -55 110 110"
-      className="size-[196px] shrink-0 select-none"
-      role="img"
-      aria-label="Visitors colored by traffic source"
-    >
-      {Array.from({ length: seedCount }, (_, i) => {
-        const r = 48 * Math.sqrt((i + 0.5) / seedCount);
-        const theta = i * goldenAngle;
-        const x = r * Math.cos(theta);
-        const y = r * Math.sin(theta);
-        const info = seedColors[i] || { color: "#559a12", sourceName: "Direct" };
-        const dimmed = activeSource !== null && activeSource !== info.sourceName;
-        return (
-          <circle
-            key={i}
-            cx={x.toFixed(2)}
-            cy={y.toFixed(2)}
-            r={dimmed ? 1.5 : 2.1}
-            fill={info.color}
-            opacity={dimmed ? 0.22 : 0.92}
-            className="cursor-pointer transition-opacity"
-            onMouseEnter={() => onSelectSource(info.sourceName)}
-            onMouseLeave={() => onSelectSource(null)}
-          />
-        );
-      })}
-    </svg>
+    <div className="relative size-[148px] shrink-0">
+      <svg
+        viewBox="0 0 42 42"
+        className="size-full select-none"
+        role="img"
+        aria-label={`Visitors by source: ${sources
+          .map((s) => `${s.name} ${Math.round(s.visitors * mult).toLocaleString()}`)
+          .join(", ")}`}
+      >
+        <circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--cf-well)" strokeWidth="7" />
+        {slices.map(({ src, color, share, offset }) => {
+          const dimmed = activeSource !== null && activeSource !== src.name;
+          return (
+            <circle
+              key={src.name}
+              cx="21"
+              cy="21"
+              r="15.915"
+              fill="none"
+              stroke={color}
+              strokeWidth={activeSource === src.name ? 8 : 7}
+              strokeDasharray={`${Math.max(0, share - gap)} ${100 - Math.max(0, share - gap)}`}
+              strokeDashoffset={offset}
+              opacity={dimmed ? 0.25 : 1}
+              className="cursor-pointer transition-[opacity,stroke-width] duration-150"
+              onMouseEnter={() => onSelectSource(src.name)}
+              onMouseLeave={() => onSelectSource(null)}
+            />
+          );
+        })}
+      </svg>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center"
+      >
+        <span className="font-display text-[19px] font-semibold leading-none tabular-nums text-[var(--cf-text)]">
+          {active
+            ? `${Math.round(active.share)}%`
+            : Math.round(sources.reduce((a, b) => a + b.visitors, 0) * mult).toLocaleString()}
+        </span>
+        <span className="mt-1 text-[11px] text-[var(--cf-text-50)]">{active ? "of visitors" : "visitors"}</span>
+      </div>
+    </div>
   );
 }
+
+const SECTIONS = ["Overview", "Sources", "Search & SEO"] as const;
 
 export function AnalyticsApp({ company }: { company: CompanyWorkspace }) {
   const [period, setPeriod] = useState<"7 days" | "30 days" | "90 days">("7 days");
   const [section, setSection] = useState<"Overview" | "Sources" | "Search & SEO">("Overview");
   const [activeSource, setActiveSource] = useState<string | null>(null);
+  const tabsId = useId();
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const mult = period === "7 days" ? 1 : period === "30 days" ? 3.6 : 9.4;
   const baseVisitors = company.metrics.visitors7d.flat().reduce((a, b) => a + b, 0);
@@ -80,149 +110,216 @@ export function AnalyticsApp({ company }: { company: CompanyWorkspace }) {
   );
   const maxBar = Math.max(...dailyBars, 1);
 
-  return (
-    <div className="flex h-full flex-col overflow-hidden">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--cf-border-subtle)] bg-[var(--cf-surface)] px-4 py-2.5 shrink-0">
-        <div className="flex items-center gap-2.5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/app-rail/rail-analytics.svg" alt="" className="size-5" />
-          <h2 className="text-[14px] font-semibold text-[var(--cf-text)]">Analytics</h2>
+  const sourceTotal = Math.max(
+    1,
+    company.metrics.sources.reduce((a, b) => a + b.visitors, 0)
+  );
 
-          <div className="ml-2 inline-flex rounded-[8px] bg-[var(--cf-well)] p-0.5 border border-[var(--cf-border-subtle)]">
-            {(["Overview", "Sources", "Search & SEO"] as const).map((sec) => (
+  /** Arrow keys, Home and End move between the section tabs. */
+  const handleTabKey = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let next = -1;
+    if (e.key === "ArrowRight") next = (index + 1) % SECTIONS.length;
+    else if (e.key === "ArrowLeft") next = (index - 1 + SECTIONS.length) % SECTIONS.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = SECTIONS.length - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    setSection(SECTIONS[next]);
+    tabRefs.current[next]?.focus();
+  };
+
+  const kpiLabel = "text-[13px] text-[var(--cf-text-70)]";
+  const kpiValue =
+    "font-display text-[28px] font-semibold leading-tight tracking-[-0.02em] tabular-nums text-[var(--cf-text)]";
+  const kpiNote = "text-[12px] text-[var(--cf-text-50)]";
+
+  return (
+    <AppPage className="@container">
+      <AppHeader
+        title="Analytics"
+        subtitle={
+          <>
+            Traffic and revenue on <span className="font-mono-cf text-[13px]">{company.domain}</span>
+          </>
+        }
+        actions={
+          <div
+            role="group"
+            aria-label="Period"
+            className="flex gap-[3px] rounded-[10px] bg-[var(--cf-border-subtle)] p-[3px]"
+          >
+            {(["7 days", "30 days", "90 days"] as const).map((p) => (
               <button
-                key={sec}
+                key={p}
                 type="button"
-                onClick={() => setSection(sec)}
-                className={`rounded-[6px] px-2.5 py-0.5 text-[11.5px] font-medium ${
-                  section === sec
-                    ? "bg-[var(--cf-raised)] text-[var(--cf-text)] shadow-2xs"
-                    : "text-[var(--cf-text-50)] hover:text-[var(--cf-text)]"
+                aria-pressed={period === p}
+                onClick={() => setPeriod(p)}
+                className={`h-8 rounded-[8px] px-3 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)] ${
+                  period === p
+                    ? "bg-[var(--cf-raised)] font-semibold text-[var(--cf-text)] shadow-[var(--cf-shadow-raised)]"
+                    : "font-medium text-[var(--cf-text-70)] hover:text-[var(--cf-text)]"
                 }`}
               >
-                {sec}
+                {p}
               </button>
             ))}
           </div>
-        </div>
+        }
+      />
 
-        <div className="inline-flex rounded-[8px] bg-[var(--cf-well)] p-0.5 border border-[var(--cf-border-subtle)]">
-          {(["7 days", "30 days", "90 days"] as const).map((p) => (
+      <div
+        role="tablist"
+        aria-label="Analytics sections"
+        className="cf-scroll flex gap-[22px] overflow-x-auto border-b border-[var(--cf-border)]"
+      >
+        {SECTIONS.map((sec, i) => {
+          const selected = section === sec;
+          return (
             <button
-              key={p}
+              key={sec}
+              ref={(el) => {
+                tabRefs.current[i] = el;
+              }}
+              id={`${tabsId}-tab-${i}`}
               type="button"
-              onClick={() => setPeriod(p)}
-              className={`rounded-[6px] px-2.5 py-0.5 text-[11.5px] font-medium ${
-                period === p
-                  ? "bg-[var(--cf-raised)] text-[var(--cf-text)] shadow-2xs"
-                  : "text-[var(--cf-text-50)] hover:text-[var(--cf-text)]"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`${tabsId}-panel`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => setSection(sec)}
+              onKeyDown={(e) => handleTabKey(e, i)}
+              className={`-mb-px h-[38px] shrink-0 whitespace-nowrap border-b-2 px-0.5 text-[13.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--cf-ring)] ${
+                selected
+                  ? "border-[var(--cf-text)] font-semibold text-[var(--cf-text)]"
+                  : "border-transparent font-medium text-[var(--cf-text-70)] hover:text-[var(--cf-text)]"
               }`}
             >
-              {p}
+              {sec}
             </button>
-          ))}
-        </div>
-      </header>
+          );
+        })}
+      </div>
 
-      <div className="cf-scroll flex-1 overflow-y-auto p-6 space-y-6">
-        {/* Top Summary KPIs */}
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-          <div className="cf-card rounded-[14px] p-4">
-            <span className="text-[12px] text-[var(--cf-text-50)]">Unique visitors ({period})</span>
-            <div className="mt-1 text-[26px] font-semibold text-[var(--cf-text)] tabular-nums">
-              {visitors.toLocaleString()}
-            </div>
-            <span className="text-[11px] font-medium text-[#559a12]">▲ +24.3% vs prior period</span>
-          </div>
+      <div
+        id={`${tabsId}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${tabsId}-tab-${SECTIONS.indexOf(section)}`}
+        className="flex flex-col gap-3.5"
+      >
+        {/* Top summary KPIs */}
+        <div className="grid grid-cols-1 gap-3.5 @xl:grid-cols-3">
+          <Card className="flex flex-col gap-1.5 px-[18px] py-4">
+            <span className={kpiLabel}>Unique visitors</span>
+            <span className={kpiValue}>{visitors.toLocaleString()}</span>
+            <span className={kpiNote}>
+              <b className="font-semibold text-[var(--cf-green)]">+24.3%</b> vs. previous {period}
+            </span>
+          </Card>
 
-          <div className="cf-card rounded-[14px] p-4">
-            <span className="text-[12px] text-[var(--cf-text-50)]">Attributed revenue ({period})</span>
-            <div className="mt-1 text-[26px] font-semibold text-[var(--cf-text)] tabular-nums">
-              ${revenue.toLocaleString()}
-            </div>
-            <span className="text-[11px] font-medium text-[#559a12]">▲ +66.7% vs prior period</span>
-          </div>
+          <Card className="flex flex-col gap-1.5 px-[18px] py-4">
+            <span className={kpiLabel}>Attributed revenue</span>
+            <span className={kpiValue}>${revenue.toLocaleString()}</span>
+            <span className={kpiNote}>
+              <b className="font-semibold text-[var(--cf-green)]">+66.7%</b> vs. previous {period}
+            </span>
+          </Card>
 
-          <div className="cf-card rounded-[14px] p-4">
-            <span className="text-[12px] text-[var(--cf-text-50)]">Checkout conversion rate</span>
-            <div className="mt-1 text-[26px] font-semibold text-[var(--cf-text)] tabular-nums">
-              {conversionRate}%
-            </div>
-            <span className="text-[11px] text-[var(--cf-text-50)]">Live on {company.domain}</span>
-          </div>
+          <Card className="flex flex-col gap-1.5 px-[18px] py-4">
+            <span className={kpiLabel}>Checkout conversion rate</span>
+            <span className={kpiValue}>{conversionRate}%</span>
+            <span className={kpiNote}>
+              Live on <span className="font-mono-cf">{company.domain}</span>
+            </span>
+          </Card>
         </div>
 
         {section !== "Search & SEO" && (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {/* Daily Traffic Bars */}
-            <div className="cf-card rounded-[14px] p-5 flex flex-col justify-between">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[13.5px] font-semibold text-[var(--cf-text)]">
-                  Traffic trend on {company.domain}
-                </h3>
-                <span className="font-mono-cf text-[11px] text-[var(--cf-text-50)]">{period}</span>
+          <>
+            {/* Daily traffic bars */}
+            <Card aria-label="Traffic trend" className="flex flex-col gap-3.5 px-[18px] py-4">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="m-0 text-[15px] font-semibold text-[var(--cf-text)]">Traffic trend</h2>
+                <span className="text-[12.5px] text-[var(--cf-text-50)]">Last {period}</span>
               </div>
 
-              <div className="mt-6 flex h-[170px] items-end gap-3 border-b border-[var(--cf-border-subtle)] pb-2">
+              <div
+                role="img"
+                aria-label={`Visitors per day, oldest first: ${dailyBars
+                  .map((v) => v.toLocaleString())
+                  .join(", ")}`}
+                className="grid h-[150px] items-end gap-2 border-b border-[var(--cf-border)] @md:gap-3.5"
+                style={{ gridTemplateColumns: `repeat(${Math.max(1, dailyBars.length)}, minmax(0, 1fr))` }}
+              >
                 {dailyBars.map((v, i) => {
                   const pct = Math.max(10, Math.round((v / maxBar) * 100));
+                  const today = i === dailyBars.length - 1;
                   return (
-                    <div key={i} className="flex flex-1 flex-col items-center gap-1.5 h-full justify-end">
-                      <span className="font-mono-cf text-[10px] text-[var(--cf-text-50)]">
+                    <div key={i} className="flex min-w-0 flex-col items-center gap-1.5">
+                      <span
+                        className={`whitespace-nowrap text-[10.5px] tabular-nums @md:text-[11.5px] ${
+                          today ? "font-semibold text-[var(--cf-text)]" : "text-[var(--cf-text-70)]"
+                        }`}
+                      >
                         {v.toLocaleString()}
                       </span>
                       <div
-                        className="w-full rounded-t-[6px] bg-gradient-to-t from-[#1c6fd9] to-[#569cf8] transition-all duration-300"
-                        style={{ height: `${pct}%` }}
+                        className={`w-full rounded-t-[6px] transition-[height] duration-300 ${
+                          today ? "bg-[var(--cf-ink)]" : "bg-[var(--cf-accent)]"
+                        }`}
+                        style={{ height: Math.round(pct * 1.2) }}
                       />
                     </div>
                   );
                 })}
               </div>
-              <div className="mt-2 flex justify-between text-[10.5px] text-[var(--cf-text-40)]">
+              <div
+                aria-hidden="true"
+                className="-mt-1.5 flex justify-between text-[11.5px] text-[var(--cf-text-50)]"
+              >
                 <span>Start of window</span>
                 <span>Today</span>
               </div>
-            </div>
+            </Card>
 
-            {/* Sunflower Seed Phyllotaxis Attribution Chart (Signature Cofounder Analytics component!) */}
-            <div className="cf-card rounded-[14px] p-5 flex flex-col justify-between">
-              <div>
-                <h3 className="text-[13.5px] font-semibold text-[var(--cf-text)]">
-                  Acquisition channels
-                </h3>
-                <p className="text-[11.5px] text-[var(--cf-text-50)]">
-                  Hover any channel or seed cluster to inspect source share
+            {/* Acquisition channels */}
+            <Card aria-label="Acquisition channels" className="flex flex-col gap-3 px-[18px] py-4">
+              <div className="flex flex-col gap-0.5">
+                <h2 className="m-0 text-[15px] font-semibold text-[var(--cf-text)]">Acquisition channels</h2>
+                <p className="m-0 text-[12.5px] text-[var(--cf-text-50)]">
+                  Hover a channel to see its share of visitors
                 </p>
               </div>
 
-              <div className="my-4 flex flex-col sm:flex-row items-center gap-6">
-                <SunflowerSeedPhyllotaxis
+              <div className="flex flex-col items-center gap-5 @md:flex-row @md:items-center">
+                <ChannelDonut
                   sources={company.metrics.sources}
+                  mult={mult}
                   activeSource={activeSource}
                   onSelectSource={setActiveSource}
                 />
 
-                <ul className="flex-1 w-full space-y-2.5">
-                  {company.metrics.sources.map((src) => {
+                <ul className="m-0 flex w-full max-w-[560px] min-w-0 flex-1 list-none flex-col gap-1 p-0">
+                  {company.metrics.sources.map((src, i) => {
                     const scaled = Math.round(src.visitors * mult);
                     return (
                       <li
                         key={src.name}
                         onMouseEnter={() => setActiveSource(src.name)}
                         onMouseLeave={() => setActiveSource(null)}
-                        className={`flex items-center justify-between rounded-[8px] px-2.5 py-1.5 text-[12.5px] cursor-pointer transition-colors ${
+                        className={`flex cursor-pointer items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-[13px] transition-colors ${
                           activeSource === src.name ? "bg-[var(--cf-well)]" : ""
                         }`}
                       >
-                        <span className="flex items-center gap-2">
-                          <span
-                            className="size-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: src.color }}
-                          />
-                          <span className="font-medium text-[var(--cf-text)]">{src.name}</span>
+                        <span
+                          aria-hidden="true"
+                          className="size-[9px] shrink-0 rounded-[3px]"
+                          style={{ background: channelColor(i) }}
+                        />
+                        <span className="min-w-0 flex-1 text-[var(--cf-text-90)]">{src.name}</span>
+                        <span className="tabular-nums text-[var(--cf-text-50)]">
+                          {Math.round((src.visitors / sourceTotal) * 100)}%
                         </span>
-                        <span className="font-mono-cf text-[12px] text-[var(--cf-text-70)]">
+                        <span className="min-w-[56px] text-right font-semibold tabular-nums text-[var(--cf-text)]">
                           {scaled.toLocaleString()}
                         </span>
                       </li>
@@ -230,45 +327,47 @@ export function AnalyticsApp({ company }: { company: CompanyWorkspace }) {
                   })}
                 </ul>
               </div>
-            </div>
-          </div>
+            </Card>
+          </>
         )}
 
         {section === "Search & SEO" && (
-          <div className="cf-card rounded-[14px] overflow-hidden">
-            <div className="border-b border-[var(--cf-border-subtle)] px-4 py-3">
-              <h3 className="text-[13.5px] font-semibold text-[var(--cf-text)]">
-                Top Search Queries & Landing Pages
-              </h3>
-            </div>
-            <table className="w-full text-left text-[12.5px]">
-              <thead className="bg-[var(--cf-well)] text-[11px] uppercase tracking-wider text-[var(--cf-text-50)]">
-                <tr>
-                  <th className="px-4 py-2.5">Search Query</th>
-                  <th className="px-4 py-2.5">Impressions</th>
-                  <th className="px-4 py-2.5">Clicks</th>
-                  <th className="px-4 py-2.5">Avg. Position</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--cf-border-subtle)]">
-                {[
-                  [`${company.name.toLowerCase()} preorder`, "4,820", "612", "1.2"],
-                  ["hovering skateboard nyc", "9,410", "438", "3.4"],
-                  ["electric commuter board brooklyn", "6,120", "289", "4.8"],
-                  [`${company.domain} reviews`, "1,940", "204", "1.6"],
-                ].map(([q, imp, clk, pos]) => (
-                  <tr key={q}>
-                    <td className="px-4 py-2.5 font-medium text-[var(--cf-text)]">{q}</td>
-                    <td className="px-4 py-2.5 font-mono-cf text-[var(--cf-text-70)]">{imp}</td>
-                    <td className="px-4 py-2.5 font-mono-cf text-[var(--cf-text-70)]">{clk}</td>
-                    <td className="px-4 py-2.5 font-mono-cf text-[#2e9a4a]">{pos}</td>
+          <Card aria-label="Top search queries" className="overflow-hidden">
+            <h2 className="m-0 px-4 pb-2.5 pt-3.5 text-[15px] font-semibold text-[var(--cf-text)]">
+              Top search queries
+            </h2>
+            <div className="cf-scroll overflow-x-auto border-t border-[var(--cf-border-subtle)]">
+              <table className={`${table.table} min-w-[520px]`}>
+                <thead>
+                  <tr>
+                    <th scope="col" className={`${table.th} w-[52%]`}>Search query</th>
+                    <th scope="col" className={`${table.th} text-right`}>Impressions</th>
+                    <th scope="col" className={`${table.th} text-right`}>Clicks</th>
+                    <th scope="col" className={`${table.th} text-right`}>Avg. position</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {[
+                    [`${company.name.toLowerCase()} preorder`, "4,820", "612", "1.2"],
+                    ["hovering skateboard nyc", "9,410", "438", "3.4"],
+                    ["electric commuter board brooklyn", "6,120", "289", "4.8"],
+                    [`${company.domain} reviews`, "1,940", "204", "1.6"],
+                  ].map(([q, imp, clk, pos]) => (
+                    <tr key={q} className={`${table.row} [&:last-child>th]:border-b-0`}>
+                      <th scope="row" className={`${table.td} font-medium text-[var(--cf-text)]`}>
+                        {q}
+                      </th>
+                      <td className={`${table.td} text-right tabular-nums`}>{imp}</td>
+                      <td className={`${table.td} text-right tabular-nums`}>{clk}</td>
+                      <td className={`${table.td} text-right tabular-nums`}>{pos}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         )}
       </div>
-    </div>
+    </AppPage>
   );
 }
