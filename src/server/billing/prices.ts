@@ -8,6 +8,7 @@
  */
 import { PLANS, type PlanName } from "../../lib/plans";
 import type { StripeApi } from "./config";
+import { BRAND } from "../../lib/brand";
 
 export const PLAN_NAMES = Object.keys(PLANS) as PlanName[];
 
@@ -42,7 +43,7 @@ async function ensureProduct(stripe: StripeApi, plan: PlanName) {
     try {
       await stripe.products.create({
         id,
-        name: `Cofounder ${plan}`,
+        name: `${BRAND.name} ${plan}`,
         description: `${PLANS[plan].name} plan: includes $${PLANS[plan].includedCreditCents / 100} of agent credit each month.`,
       });
     } catch (createError) {

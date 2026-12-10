@@ -9,4 +9,10 @@ export const BRAND = {
   id: "company-os",
   description:
     "An AI agent that runs your company's day-to-day work: Mail, Messages, Tasks, Contacts, Calendar, Wallet, Files, Analytics, Social, Ads and Domains.",
+  /**
+   * Your own privacy policy and terms. The sign-in page shows the "By continuing
+   * you agree…" line only once both are set.
+   */
+  privacyUrl: null as string | null,
+  termsUrl: null as string | null,
 } as const;

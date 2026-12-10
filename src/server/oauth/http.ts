@@ -4,6 +4,7 @@
  * credentials from an `Authorization: Basic` header.
  */
 import { HttpError } from "../errors";
+import { BRAND } from "../../lib/brand";
 
 /** An OAuth error (RFC 6749 §5.2, RFC 7591 §3.2.2, RFC 8707 §2). */
 export class OAuthError extends HttpError {
@@ -38,7 +39,7 @@ export function oauthJson(body: unknown, status = 200, headers: Record<string, s
 export function oauthErrorResponse(error: unknown): Response {
   if (error instanceof HttpError) {
     const headers: Record<string, string> = {};
-    if (error.status === 401) headers["WWW-Authenticate"] = 'Basic realm="Cofounder", charset="UTF-8"';
+    if (error.status === 401) headers["WWW-Authenticate"] = `Basic realm="${BRAND.name}", charset="UTF-8"`;
     return oauthJson({ error: error.code ?? "invalid_request", error_description: error.message }, error.status, headers);
   }
   console.error(error);

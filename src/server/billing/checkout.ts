@@ -10,6 +10,7 @@ import { addCredit, ensureCustomer, getBillingAccount, inTx, requireActivePlan }
 import { stripeErrorMessage, type StripeApi } from "./config";
 import { fulfillCheckoutSession, fulfillInvoice, idOf, syncSubscription } from "./fulfill";
 import { planForPrice, planPrices } from "./prices";
+import { BRAND } from "../../lib/brand";
 
 export interface CheckoutContext {
   companyId: string;
@@ -73,7 +74,7 @@ export async function createPlanCheckout(
       line_items: [{ price: prices[plan], quantity: 1 }],
       metadata: { company_id: companyId, kind: "plan", plan },
       subscription_data: {
-        description: `Cofounder ${plan} plan for ${company.name}`,
+        description: `${BRAND.name} ${plan} plan for ${company.name}`,
         metadata: { company_id: companyId, plan },
       },
       ...returnUrls(ctx.baseUrl, company.slug),
@@ -113,13 +114,13 @@ export async function createTopUpCheckout(
         price_data: {
           currency: "usd",
           unit_amount: amountCents,
-          product_data: { name: "Cofounder agent credit", description: `Credit for ${company.name}` },
+          product_data: { name: `${BRAND.name} agent credit`, description: `Credit for ${company.name}` },
         },
       },
     ],
     payment_intent_data: {
       setup_future_usage: "off_session",
-      description: `Cofounder credit for ${company.name}`,
+      description: `${BRAND.name} credit for ${company.name}`,
       metadata,
     },
     metadata,
@@ -174,7 +175,7 @@ function portalConfiguration(stripe: StripeApi): Promise<string> {
       const ours = list.data.find((c) => c.metadata?.app === "cofounder");
       if (ours) return ours.id;
       const created = await stripe.billingPortal.configurations.create({
-        business_profile: { headline: "Manage your Cofounder plan" },
+        business_profile: { headline: `Manage your ${BRAND.name} plan` },
         features: {
           invoice_history: { enabled: true },
           payment_method_update: { enabled: true },

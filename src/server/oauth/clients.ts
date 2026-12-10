@@ -8,6 +8,7 @@ import { isIP } from "node:net";
 import type { Db } from "../db";
 import { CLIENT_SECRET_PREFIX, generateSecret, hashSecret, safeEqualHex } from "../api/credentials";
 import { OAuthError } from "./http";
+import { BRAND } from "../../lib/brand";
 
 export type TokenEndpointAuthMethod = "none" | "client_secret_post" | "client_secret_basic";
 export const TOKEN_ENDPOINT_AUTH_METHODS: TokenEndpointAuthMethod[] = ["none", "client_secret_post", "client_secret_basic"];
@@ -193,7 +194,7 @@ function parseClientMetadata(doc: Record<string, unknown>, kind: OAuthClient["ki
     if (method === "private_key_jwt") {
       throw new OAuthError(
         "invalid_client_metadata",
-        "This client authenticates with private_key_jwt, which Cofounder doesn't support yet. Publish the metadata document with token_endpoint_auth_method \"none\" (PKCE protects the code)."
+        `This client authenticates with private_key_jwt, which ${BRAND.name} doesn't support yet. Publish the metadata document with token_endpoint_auth_method "none" (PKCE protects the code).`
       );
     }
     if (method !== "none") {
@@ -520,7 +521,7 @@ export async function resolveClient(
         "invalid_client",
         clientId.startsWith("http")
           ? "This client_id isn't a usable metadata document URL: it must be https with a path."
-          : "This app isn't registered with Cofounder (unknown client_id). Remove the connector and add it again."
+          : `This app isn't registered with ${BRAND.name} (unknown client_id). Remove the connector and add it again.`
       );
     }
     return client;

@@ -1,4 +1,5 @@
 import { CompanyWorkspace } from "./types";
+import { BRAND } from "./brand";
 
 export const SEED_COMPANIES: CompanyWorkspace[] = [
   {
@@ -68,7 +69,7 @@ export const SEED_COMPANIES: CompanyWorkspace[] = [
         messages: [
           {
             id: "m1",
-            author: "Cofounder (hello@hoverboard.co)",
+            author: "Hoverboard (hello@hoverboard.co)",
             authorEmail: "hello@hoverboard.co",
             time: "8:42 AM",
             outgoing: true,
@@ -96,7 +97,7 @@ export const SEED_COMPANIES: CompanyWorkspace[] = [
         messages: [
           {
             id: "m3",
-            author: "Cofounder (hello@hoverboard.co)",
+            author: "Hoverboard (hello@hoverboard.co)",
             authorEmail: "hello@hoverboard.co",
             time: "8:45 AM",
             outgoing: true,
@@ -124,7 +125,7 @@ export const SEED_COMPANIES: CompanyWorkspace[] = [
         messages: [
           {
             id: "m5",
-            author: "Cofounder (hello@hoverboard.co)",
+            author: "Hoverboard (hello@hoverboard.co)",
             authorEmail: "hello@hoverboard.co",
             time: "8:45 AM",
             outgoing: true,
@@ -146,7 +147,7 @@ export const SEED_COMPANIES: CompanyWorkspace[] = [
         messages: [
           {
             id: "m6",
-            author: "Cofounder Draft",
+            author: "Draft",
             authorEmail: "hello@hoverboard.co",
             time: "10:12 AM",
             outgoing: true,
@@ -415,7 +416,7 @@ export const SEED_COMPANIES: CompanyWorkspace[] = [
         startsAt: "2026-12-11T14:00:00",
         endsAt: "2026-12-11T14:45:00",
         status: "booked",
-        meetUrl: "https://meet.cofounder.co/hoverboard-pier2",
+        meetUrl: "https://meet.example.com/hoverboard-pier2",
       },
       {
         id: "mtg-2",
@@ -433,7 +434,7 @@ export const SEED_COMPANIES: CompanyWorkspace[] = [
         startsAt: "2026-12-10T16:30:00",
         endsAt: "2026-12-10T17:00:00",
         status: "held",
-        meetUrl: "https://meet.cofounder.co/hoverboard-bsc",
+        meetUrl: "https://meet.example.com/hoverboard-bsc",
       },
     ],
     roadmap: [
@@ -508,13 +509,13 @@ export const SEED_COMPANIES: CompanyWorkspace[] = [
         status: "Live",
         primary: true,
         ssl: "Active",
-        registrar: "Cofounder Managed Domains",
+        registrar: `${BRAND.name} managed domains`,
         renewsAt: "Dec 1, 2027",
         pricePerYearCents: 2400,
         records: [
-          { type: "A", host: "@", value: "76.76.21.21 (Cofounder Storefront)", status: "Verified" },
-          { type: "CNAME", host: "www", value: "cname.cofounder-dns.com", status: "Verified" },
-          { type: "MX", host: "@", value: "mx1.cofounder-mail.com (hello@hoverboard.co)", status: "Verified" },
+          { type: "A", host: "@", value: "76.76.21.21 (storefront)", status: "Verified" },
+          { type: "CNAME", host: "www", value: "cname.dns.example.com", status: "Verified" },
+          { type: "MX", host: "@", value: "mx1.mail.example.com (hello@hoverboard.co)", status: "Verified" },
           { type: "TXT", host: "_dmarc", value: "v=DMARC1; p=quarantine;", status: "Verified" },
         ],
       },
@@ -524,7 +525,7 @@ export const SEED_COMPANIES: CompanyWorkspace[] = [
         status: "Live",
         primary: false,
         ssl: "Active",
-        registrar: "Cofounder Managed Domains",
+        registrar: `${BRAND.name} managed domains`,
         renewsAt: "Dec 1, 2027",
         pricePerYearCents: 1200,
         records: [
@@ -918,7 +919,7 @@ export const SEED_COMPANIES: CompanyWorkspace[] = [
         status: "Live",
         primary: true,
         ssl: "Active",
-        registrar: "Cofounder Managed Domains",
+        registrar: `${BRAND.name} managed domains`,
         renewsAt: "Nov 28, 2027",
         pricePerYearCents: 1400,
         records: [

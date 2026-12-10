@@ -427,27 +427,29 @@ function LoginContent() {
             </div>
           )}
 
-          <p className="m-0 text-center text-[12px] leading-relaxed text-[var(--cf-text-50)]">
-            By continuing you agree to our{" "}
-            <a
-              href="https://cofounder.co/privacy-policy"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-[3px] text-[var(--cf-accent-text)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)]"
-            >
-              Privacy Policy
-            </a>{" "}
-            and{" "}
-            <a
-              href="https://cofounder.co/terms"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-[3px] text-[var(--cf-accent-text)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)]"
-            >
-              Terms of Service
-            </a>
-            .
-          </p>
+          {BRAND.privacyUrl && BRAND.termsUrl && (
+            <p className="m-0 text-center text-[12px] leading-relaxed text-[var(--cf-text-50)]">
+              By continuing you agree to our{" "}
+              <a
+                href={BRAND.privacyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-[3px] text-[var(--cf-accent-text)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)]"
+              >
+                Privacy Policy
+              </a>{" "}
+              and{" "}
+              <a
+                href={BRAND.termsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-[3px] text-[var(--cf-accent-text)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-ring)]"
+              >
+                Terms of Service
+              </a>
+              .
+            </p>
+          )}
         </div>
       </main>
     </div>

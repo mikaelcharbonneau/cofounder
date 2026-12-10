@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* `dark:` follows the theme toggle (the .dark class on <html>), not the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Self-hosted open fonts (OFL), bundled by @fontsource-variable and imported in app/layout.tsx. */
 
 :root {
@@ -161,6 +164,8 @@ body {
   }
 }
 
+/* Components sit in a layer so utility classes (focus rings, text colors) can override them. */
+@layer components {
 /* Buttons. Primary: solid accent. Secondary / glass: white with a hairline border. */
 .cf-primary-pill {
   background: var(--cf-accent);
@@ -228,6 +233,7 @@ body {
   outline: none;
   border-color: var(--cf-accent);
   box-shadow: 0 0 0 3px var(--cf-accent-soft);
+}
 }
 
 /* Dotted Canvas for Roadmap */

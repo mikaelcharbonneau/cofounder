@@ -1,5 +1,5 @@
 /**
- * The tools the Cofounder agent can call. Each one reads or changes the
+ * The tools the agent can call. Each one reads or changes the
  * company's own records. Tools that would reach the outside world (send,
  * publish, launch, buy) only prepare a draft and an approval card; nothing
  * leaves the app until a member approves it. Approved emails are sent once a
@@ -496,14 +496,14 @@ const saveMilestone = defineTool({
 const updateGoal = defineTool({
   name: "update_company_goal",
   description:
-    "Update the company's goal and the one-line status shown on Home (\"Cofounder is …\"). Pass null for fields to keep.",
+    "Update the company's goal and the one-line status shown on Home (\"Your agent is …\"). Pass null for fields to keep.",
   input: z.strictObject({
     goal_title: nullable(z.string()),
     goal_current: nullable(z.number()),
     goal_target: nullable(z.number()),
     goal_unit: nullable(z.string()),
     goal_deadline: nullable(z.string()),
-    status_summary: nullable(z.string()).describe("Lower-case phrase that completes “Cofounder is …”."),
+    status_summary: nullable(z.string()).describe("Lower-case phrase that completes “Your agent is …”."),
   }),
   activity: () => "Updating the company goal…",
   run: async (ctx, input) => {
